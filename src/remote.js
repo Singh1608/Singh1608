@@ -8,7 +8,7 @@ import { OPERATIONS } from "./store.js";
 // a new one as it goes.
 const TOKEN_MS = 3 * 60_000;
 // A request and an answer each have to fit in 4.5 MB, and a posting is up to 20 KB.
-const PAGE = 100, CHUNK = 50;
+const PAGE = 50, CHUNK = 50;
 // Repeating one of these would store something twice.
 const ONCE = new Set(["startRun", "addScores", "saveBoardResults"]);
 
@@ -56,6 +56,9 @@ export function remoteStore({ url, tokenUrl, tokenKey, fetch: fetchFn = fetch, s
     async saveJobs(jobs) {
       for (let i = 0; i < jobs.length; i += CHUNK) await call("saveJobs", [jobs.slice(i, i + CHUNK)]);
     },
+    // Without the postings each board returned: those are megabytes, already
+    // saved, and more than one request may carry.
+    saveBoardResults: (runId, results) => call("saveBoardResults", [runId, results.map(({ jobs, urls, others, ...r }) => r)]),
     async addScores(results, note = null) {
       const entries = Object.entries(results || {});
       const total = { saved: 0, rejected: [], total: 0 };

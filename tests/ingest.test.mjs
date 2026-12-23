@@ -62,6 +62,7 @@ function site(db, { fail = [] } = {}) {
     if (url.startsWith("https://gh/")) { seen.push("token"); return reply(200, { value: "t" }); }
     const body = JSON.parse(init.body);
     seen.push(body.op);
+    if (body.op === "saveBoardResults") assert.ok(!init.body.includes("process mapping"), "board results carry no posting text");
     if (fail[0]?.op === body.op) return reply(fail.shift().status, { error: "no" });
     return reply(200, await perform(db, body));
   };
@@ -82,6 +83,9 @@ test("a scrape through the site stores the same as one on the database", async (
     assert.deepEqual(b.states, a.states);
   }
   assert.deepEqual(await loadJobs(far, { withText: true }), await loadJobs(direct, { withText: true }));
+  const boards = async (db) => (await db.query("select run_id, board, outcome, fetched, kept, complete from board_results order by run_id")).rows;
+  assert.deepEqual(await boards(far), await boards(direct));
+  assert.equal((await boards(far)).length, 2);
   assert.ok(seen.filter((op) => op === "loadJobs").length >= 4, "reads in pages");
   assert.equal(seen.filter((op) => op === "token").length, 1);
 });
