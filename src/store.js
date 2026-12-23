@@ -1,5 +1,6 @@
 // Reads and writes, in one place so the scraper, the CLI and the API agree.
 
+import { migrate } from "./db.js";
 import { CATEGORY_KEYS } from "./scoring/category.js";
 
 const iso = (v) => (v instanceof Date ? v.toISOString() : v ?? null);
@@ -17,10 +18,15 @@ function jobRow(r) {
   return out;
 }
 
-export async function loadJobs(db, { withText = false } = {}) {
+// `after` and `limit` read it in pages, for a caller that cannot take it whole.
+export async function loadJobs(db, { withText = false, after = "", limit = null } = {}) {
   const cols = JOB_COLUMNS.filter((c) => withText || c !== "text").map((c) => (c === "first_seen" ? "first_seen::text as first_seen" : c));
-  const { rows } = await db.query(`select ${cols.join(", ")} from jobs`);
+  const { rows } = await db.query(`select ${cols.join(", ")} from jobs where id > $1 order by id limit $2`, [after, limit]);
   return rows.map(jobRow);
+}
+
+export async function hasJobs(db) {
+  return (await db.query("select 1 from jobs limit 1")).rows.length > 0;
 }
 
 export async function loadJob(db, id) {
@@ -128,6 +134,11 @@ export async function loadTracking(db) {
   return rows.map((r) => ({ ...r, updated_at: iso(r.updated_at) }));
 }
 
+// Only the ids: the notes themselves are nobody else's business.
+export async function trackedIds(db) {
+  return (await db.query("select job_id from tracking")).rows.map((r) => r.job_id);
+}
+
 // Changes only the fields that were sent, so two devices editing different
 // fields of one role do not undo each other. Marking a role applied dates it.
 export async function track(db, id, change, { at = null } = {}) {
@@ -187,3 +198,11 @@ export async function boardHealth(db) {
     order by b.board, b.run_id desc`);
   return rows.map((r) => ({ ...r, started_at: iso(r.started_at), last_ok: iso(r.last_ok) }));
 }
+
+// --- what a scrape needs ----------------------------------------------------------
+
+// The whole list a scrape may do, whether it talks to the database itself or
+// through the site (src/ingest.js). Reading notes or deleting is not on it.
+const SCRAPE = { migrate, hasJobs, loadJobs, saveJobs, latestScores, addScores, adoptOldScores, trackedIds, track, startRun, finishRun, saveBoardResults };
+export const OPERATIONS = Object.keys(SCRAPE);
+export const localStore = (db) => Object.fromEntries(Object.entries(SCRAPE).map(([name, fn]) => [name, (...args) => fn(db, ...args)]));

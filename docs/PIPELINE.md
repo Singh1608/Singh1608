@@ -102,8 +102,12 @@ node bin/pipeline.mjs headhunt push scores.json
 ## Setting it up
 
 1. In Vercel, open the project's **Storage** tab, create a **Neon** Postgres database and connect it to the project. This sets `DATABASE_URL` in Vercel.
-2. In GitHub, go to **Settings → Secrets and variables → Actions**, and add a secret named `DATABASE_URL` with the same value.
-3. In GitHub, go to **Actions → Role pipeline → Run workflow** and choose **scrape every board**. The first run copies the old pipeline's roles and scores into the database, so do this while the old site is still live.
+2. In GitHub, go to **Actions → Role pipeline → Run workflow** and choose **scrape every board**. The first run copies the old pipeline's roles and scores into the database, so do this while the old site is still live.
+
+GitHub needs no secret. The scrape saves through `/api/ingest`, which accepts
+only a token GitHub signs for this repository's own `pipeline.yml`, on the
+branches named in `src/ingest.js`, started by the schedule or by hand. It can
+only call the operations listed at the end of `src/store.js`.
 
 | Vercel variable | For |
 |---|---|
@@ -121,6 +125,7 @@ A preview deployment without a database shows the old site's data, read-only.
 | `GET /api/status` | no | Last run, and failing boards with reasons |
 | `GET`, `POST /api/tracking` | yes | Status, notes, dates applied, corrected types |
 | `GET`, `POST /api/headhunt` | yes | Shortlist with posting text; scores back |
+| `POST /api/ingest` | GitHub's token | Where the scrape on GitHub saves |
 | `/api/outreach` | yes | Recruiter search. Spends Apollo credits |
 
 The key goes in an `Authorization: Bearer` header.

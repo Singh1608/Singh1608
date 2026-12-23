@@ -51,7 +51,8 @@ Other
   --json              machine-readable output
   --github            in GitHub Actions: write the run summary and annotations
 
-Every command except probe, discover and boards needs DATABASE_URL.`;
+Every command except probe, discover and boards needs DATABASE_URL. On GitHub,
+scrape and import save through the site at PIPELINE_URL instead.`;
 
 const OPTIONS = {
   all: { type: "boolean" }, platform: { type: "string" }, board: { type: "string" }, "max-checks": { type: "string" },
@@ -74,6 +75,17 @@ async function withDb(fn) {
   if (!process.env.DATABASE_URL) throw new Usage("DATABASE_URL is not set, and this command needs the database");
   const db = await openDb();
   try { return await fn(db); } finally { await db.close(); }
+}
+
+// A scrape on GitHub saves through the site and holds no database password.
+async function withStore(fn) {
+  const { PIPELINE_URL: url, ACTIONS_ID_TOKEN_REQUEST_URL: tokenUrl, ACTIONS_ID_TOKEN_REQUEST_TOKEN: tokenKey } = process.env;
+  if (!process.env.DATABASE_URL && url && tokenUrl) {
+    const { remoteStore } = await import("../src/remote.js");
+    return fn(remoteStore({ url, tokenUrl, tokenKey }));
+  }
+  const { localStore } = await import("../src/store.js");
+  return withDb((db) => fn(localStore(db)));
 }
 
 function pickBoards(o) {
@@ -106,20 +118,19 @@ function githubSummary(markdown) {
 }
 const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
-async function importLegacy(db, from) {
+async function importLegacy(store, from) {
   const { fetchLegacy } = await import("../src/legacy.js");
-  const store = await import("../src/store.js");
   const old = await fetchLegacy(from);
   // Importing twice must not undo what the new scraper has learned since.
-  const have = new Set((await store.loadJobs(db)).map((j) => j.id));
+  const have = new Set((await store.loadJobs()).map((j) => j.id));
   const jobs = old.jobs.filter((j) => !have.has(j.id));
-  await store.saveJobs(db, jobs);
-  const scored = await store.latestScores(db);
+  await store.saveJobs(jobs);
+  const scored = await store.latestScores();
   const scores = Object.fromEntries(Object.entries(old.scores).filter(([id]) => !scored.has(id)));
-  const { saved, rejected } = await store.addScores(db, scores, "carried over from the old pipeline");
-  const tracked = new Set((await store.loadTracking(db)).map((t) => t.job_id));
+  const { saved, rejected } = await store.addScores(scores, "carried over from the old pipeline");
+  const tracked = new Set(await store.trackedIds());
   let types = 0;
-  for (const { id, ...change } of old.tracking) if (!tracked.has(id)) { await store.track(db, id, change); types++; }
+  for (const { id, ...change } of old.tracking) if (!tracked.has(id)) { await store.track(id, change); types++; }
   return { roles: jobs.length, already_there: old.jobs.length - jobs.length, scores: saved, scores_rejected: rejected.length, types };
 }
 const importLine = (r) => `Imported ${r.roles} roles (${r.already_there} already there), ${r.scores} head-hunt scores and ${r.types} corrected types`;
@@ -182,10 +193,10 @@ const COMMANDS = {
     const { scrape } = await import("../src/scrape.js");
     const boards = pickBoards(o);
     const maxChecks = number(o["max-checks"], "max-checks");
-    const s = await withDb(async (db) => {
-      await migrate(db);
-      if (o["first-import"] && !(await db.query("select 1 from jobs limit 1")).rows.length) log(importLine(await importLegacy(db, o.from)));
-      return scrape({ db, http: createHttp({ budgetMs: 75 * 60_000 }), boards, log,
+    const s = await withStore(async (store) => {
+      await store.migrate();
+      if (o["first-import"] && !(await store.hasJobs())) log(importLine(await importLegacy(store, o.from)));
+      return scrape({ store, http: createHttp({ budgetMs: 75 * 60_000 }), boards, log,
         // Only a full run says whether the nightly scrape is healthy.
         kind: o.board || o.platform ? "scrape-part" : "scrape", ...(maxChecks === undefined ? {} : { maxChecks }) });
     });
@@ -204,7 +215,7 @@ const COMMANDS = {
   },
 
   async import(o) {
-    const out = await withDb(async (db) => { await migrate(db); return importLegacy(db, o.from); });
+    const out = await withStore(async (store) => { await store.migrate(); return importLegacy(store, o.from); });
     emit(o, out, importLine(out));
   },
 

@@ -15,6 +15,7 @@
     }
   ],
   "functions": {
+    "api/ingest.js": { "maxDuration": 60, "includeFiles": "src/schema.sql" },
     "api/*.js": { "maxDuration": 30 }
   }
 }

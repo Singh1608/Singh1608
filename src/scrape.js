@@ -19,7 +19,7 @@ import { jobId, keep, matchesLocation } from "./filters.js";
 import { assess, explain } from "./scoring/fit.js";
 import { extractFeatures } from "./scoring/headhunter.js";
 import { similarity } from "./text.js";
-import { addScores, adoptOldScores, finishRun, latestScores, loadJobs, saveBoardResults, saveJobs, startRun } from "./store.js";
+import { localStore } from "./store.js";
 
 export const hashText = (t) => createHash("sha1").update(String(t || "").replace(/\s+/g, " ").trim()).digest("hex").slice(0, 16);
 // "(f/m/x)" goes; "(Banking)" stays, because "(Wealth Management)" is another job.
@@ -129,13 +129,13 @@ export function toCheck(jobs, { listedIds, at }) {
     .sort((a, b) => (b.misses > 0) - (a.misses > 0) || !b.text - !a.text || age(b.checked_at) - age(a.checked_at));
 }
 
-export async function scrape({ db, http, boards, maxChecks = 400, maxNew, kind = "scrape", log = () => {}, now = () => new Date() }) {
-  const runId = await startRun(db, kind);
+export async function scrape({ db, store = localStore(db), http, boards, maxChecks = 400, maxNew, kind = "scrape", log = () => {}, now = () => new Date() }) {
+  const runId = await store.startRun(kind);
   const at = now().toISOString();
   const today = at.slice(0, 10);
   try {
-    const jobs = new Map((await loadJobs(db, { withText: true })).map((j) => [j.id, j]));
-    const scores = await latestScores(db);
+    const jobs = new Map((await store.loadJobs({ withText: true })).map((j) => [j.id, j]));
+    const scores = await store.latestScores();
     // Some stored roles have an id that was not made from their link. Matching
     // on the link as well keeps their score and history.
     const idByUrl = new Map([...jobs.values()].map((j) => [j.url, j.id]));
@@ -202,10 +202,10 @@ export async function scrape({ db, http, boards, maxChecks = 400, maxNew, kind =
     }
 
     const reposts = carryScores([...jobs.values()], scores);
-    await saveJobs(db, [...jobs.values()]);
-    await adoptOldScores(db);
-    if (Object.keys(reposts).length) await addScores(db, reposts, "same posting, listed again under a new link");
-    await saveBoardResults(db, runId, results);
+    await store.saveJobs([...jobs.values()]);
+    await store.adoptOldScores();
+    if (Object.keys(reposts).length) await store.addScores(reposts, "same posting, listed again under a new link");
+    await store.saveBoardResults(runId, results);
 
     const failed = results.filter((r) => r.outcome !== "ok");
     const states = { open: 0, closed: 0, unconfirmed: 0 };
@@ -226,10 +226,10 @@ export async function scrape({ db, http, boards, maxChecks = 400, maxNew, kind =
     };
     // A night when most boards could not be read is a failed night, and says so.
     const ok = summary.boards_ok >= results.length / 2;
-    await finishRun(db, runId, ok, summary);
+    await store.finishRun(runId, ok, summary);
     return { ok, runId, ...summary };
   } catch (err) {
-    await finishRun(db, runId, false, { error: err.message }).catch(() => {});
+    await store.finishRun(runId, false, { error: err.message }).catch(() => {});
     throw err;
   }
 }

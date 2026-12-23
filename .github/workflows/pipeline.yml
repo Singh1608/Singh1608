@@ -59,20 +59,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency: { group: scrape, cancel-in-progress: false }
+    # Saves through the site, which checks a token GitHub signs for this job.
+    # No password is stored here. See src/ingest.js.
+    permissions: { contents: read, id-token: write }
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      PIPELINE_URL: https://poland-job-scraper-git-claude-job-scrap-a0fb54-chandrashekhar16.vercel.app
     steps:
-      - name: Is the database set up?
-        id: db
-        run: |
-          if [ -n "$DATABASE_URL" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"
-          else echo "::notice title=Scrape skipped::The DATABASE_URL secret is not set yet. See docs/PIPELINE.md."; fi
-      - if: steps.db.outputs.ready
-        uses: actions/checkout@v7
-      - if: steps.db.outputs.ready
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
-      - if: steps.db.outputs.ready
-        run: npm ci --omit=dev
-      - if: steps.db.outputs.ready
-        run: node bin/pipeline.mjs scrape --first-import --github ${{ inputs.task == 'scrape every board' && '--all' || '' }}
+      - run: npm ci --omit=dev
+      - run: node bin/pipeline.mjs scrape --first-import --github ${{ inputs.task == 'scrape every board' && '--all' || '' }}
