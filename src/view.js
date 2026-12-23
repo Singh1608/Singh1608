@@ -97,8 +97,9 @@ export function buildView(jobs, scores, now = Date.now()) {
 
   // One card for the same title listed several times, and no employer filling
   // the list. Held-back roles stay in the data and show under "All".
+  // Confirmed roles go first, so one that may be gone never hides one that is open.
   const twins = new Map(), perCompany = new Map();
-  for (const r of roles) {
+  for (const r of [...roles].sort((a, b) => (a.state === "unconfirmed") - (b.state === "unconfirmed"))) {
     if (["closed", "old", "excluded", "low"].includes(r.group)) continue;
     const who = companyKey(r.company), k = roleOf(r);
     if (twins.has(k)) { twins.get(k).similar++; r.held_back = "same title as a role above"; continue; }

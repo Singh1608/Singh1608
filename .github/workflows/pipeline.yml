@@ -13,6 +13,10 @@ on:
         type: choice
         options: [scrape, scrape every board, probe every board, probe candidates]
         default: scrape
+      platform:
+        description: Only these platforms, such as "successfactors,workable" (empty for all)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -69,4 +73,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci --omit=dev
-      - run: node bin/pipeline.mjs scrape --first-import --github ${{ inputs.task == 'scrape every board' && '--all' || '' }}
+      - env:
+          ALL: ${{ inputs.task == 'scrape every board' && '--all' || '' }}
+          PLATFORM: ${{ inputs.platform }}
+        run: node bin/pipeline.mjs scrape --first-import --github $ALL ${PLATFORM:+--platform "$PLATFORM"}

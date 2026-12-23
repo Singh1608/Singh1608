@@ -212,3 +212,41 @@ test("a known role still on the board is open even if the filters would not pick
   const after = await loadJob(db, "seeded");
   assert.deepEqual([after.state, after.misses], ["open", 0]);
 });
+
+test("a plain title is judged on its posting, not on the title", async () => {
+  const db = await testDb();
+  const B = { name: "Netguru", platform: "successfactors", tier: "core", host: "jobs.netguru.com" };
+  const row = (id, title) => `<tr class="data-row"><a class="jobTitle-link" href="/job/Warszawa-${id}/${id}/">${title}</a><span class="jobLocation">Warsaw</span><span class="jobDate">Dec 20, 2026</span></tr>`;
+  const list = `<div class="searchresults">${row(1001, "Senior Project Manager")}${row(1002, "Project Manager")}${row(1003, "Senior HR Business Partner")}</div>`;
+  let second = { status: 503 };
+  const run = (n) => {
+    const net = fakeNet({
+      "https://jobs.netguru.com/search/*": { body: list },
+      "https://jobs.netguru.com/job/Warszawa-1001/*": { body: posting() },
+      "https://jobs.netguru.com/job/Warszawa-1002/*": () => second,
+    });
+    return scrape({ db, http: net.http, boards: [B], now: night(n) }).then((r) => ({ r, asked: net.calls.map((c) => c.url) }));
+  };
+  const get = async (id) => (await loadJobs(db, { withText: true })).find((j) => j.url.includes(id));
+  const { r } = await run(0);
+  assert.equal((await get(1001)).gated_reason, null);
+  assert.ok((await get(1001)).text);
+  assert.deepEqual(r.added, ["Netguru: Senior Project Manager"]);
+  assert.match((await get(1002)).gated_reason, /below the threshold/, "stays hidden while the posting cannot be read");
+  assert.equal(await get(1003), undefined, "a title outside the track is still dropped");
+  second = { body: posting("Another role.") };
+  const next = await run(1);
+  assert.ok(next.asked.some((u) => u.includes("1002")), "asked again the next night");
+  assert.equal((await get(1002)).gated_reason, null);
+});
+
+test("a run over a few boards leaves the other boards' roles alone", async () => {
+  const db = await testDb();
+  await scrape({ db, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1)] } } }).http, boards: [CAPCO], now: night(0) });
+  const before = (await loadJobs(db))[0];
+  const net = fakeNet({ "https://*": { status: 503 } });
+  await scrape({ db, http: net.http, boards: [CITI], kind: "scrape-part", now: night(9) });
+  const after = (await loadJobs(db))[0];
+  assert.ok(!net.calls.some((c) => c.url.includes("greenhouse")));
+  assert.deepEqual([after.state, after.state_reason, after.misses], [before.state, before.state_reason, 0]);
+});

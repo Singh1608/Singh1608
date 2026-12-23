@@ -89,8 +89,9 @@ async function withStore(fn) {
 }
 
 function pickBoards(o) {
-  if (o.platform && !BOARDS.some((b) => b.platform === o.platform)) throw new Usage(`no boards on platform "${o.platform}"`);
-  const boards = boardsFor(new Date(), { all: o.all, platform: o.platform, name: o.board });
+  const platforms = o.platform ? o.platform.split(",").map((p) => p.trim()).filter(Boolean) : [null];
+  for (const p of platforms) if (p && !BOARDS.some((b) => b.platform === p)) throw new Usage(`no boards on platform "${p}"`);
+  const boards = platforms.flatMap((platform) => boardsFor(new Date(), { all: o.all, platform, name: o.board }));
   if (!boards.length) throw new Usage("no board matches that");
   return boards;
 }

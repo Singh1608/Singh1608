@@ -238,8 +238,11 @@ export function assess(job) {
   // A title says little: "Business Analyst" alone scores 1 here. This is only
   // the last word when there is no posting text; otherwise the 100-point score
   // reads the posting and decides.
-  if (fit.tier === 0 && (job.text || job.description || "").length < 400) problems.push(`fit score ${fit.score} is below the threshold`);
-  return { link, fit, usable: problems.length === 0, problems };
+  const weakTitle = fit.tier === 0 && (job.text || job.description || "").length < 400;
+  // Nothing wrong except a plain title: the posting has to be read to know.
+  const unread = weakTitle && !problems.length;
+  if (weakTitle) problems.push(`fit score ${fit.score} is below the threshold`);
+  return { link, fit, usable: problems.length === 0, unread, problems };
 }
 
 // Explain the role in his terms rather than the pipeline's. Replaces the

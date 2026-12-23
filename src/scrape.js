@@ -114,11 +114,12 @@ export function hideDuplicates(jobs) {
 }
 
 // Roles to ask about individually, most useful first.
-export function toCheck(jobs, { listedIds, at }) {
+export function toCheck(jobs, { listedIds, at, only = null }) {
   const age = (iso) => (iso ? Date.parse(at) - Date.parse(iso) : Infinity);
   return jobs
     .filter((j) => {
-      if (j.state === "closed" || j.gated_reason) return false;
+      if (only && !only.has(j.board)) return false;
+      if (j.state === "closed" || (j.gated_reason && !assess(j).unread)) return false;
       const needsText = !j.text || age(j.text_at) > REREAD_DAYS * DAY;
       // Greenhouse says what its application form asks only posting by posting.
       const needsForm = /greenhouse\.io\//.test(j.url) && !j.meta?.form;
@@ -133,6 +134,8 @@ export async function scrape({ db, store = localStore(db), http, boards, maxChec
   const runId = await store.startRun(kind);
   const at = now().toISOString();
   const today = at.slice(0, 10);
+  // A run over a few boards says nothing about roles from the others.
+  const only = kind === "scrape-part" ? new Set(boards.map(boardKey)) : null;
   try {
     const jobs = new Map((await store.loadJobs({ withText: true })).map((j) => [j.id, j]));
     const scores = await store.latestScores();
@@ -154,7 +157,8 @@ export async function scrape({ db, store = localStore(db), http, boards, maxChec
         if (!job) {
           const v = assess(raw);
           // From a job board it is stored anyway, hidden, so it is not opened again.
-          if (!v.usable && !jobBoardOf(raw.url)) { rejected.push(`${raw.company}: ${raw.title} (${v.problems.join("; ")})`); continue; }
+          // A plain title whose posting came without text is read before judging.
+          if (!v.usable && !v.unread && !jobBoardOf(raw.url)) { rejected.push(`${raw.company}: ${raw.title} (${v.problems.join("; ")})`); continue; }
           job = { id, company: raw.company, first_seen: today, state: "unconfirmed", misses: 0 };
           jobs.set(id, job);
           added.push(job);
@@ -172,9 +176,9 @@ export async function scrape({ db, store = localStore(db), http, boards, maxChec
       else if (job.state !== "closed" && readInFull.has(job.board)) job.misses = (job.misses || 0) + 1;
       regate(job);
     }
-    const duplicates = hideDuplicates([...jobs.values()]);
+    let duplicates = hideDuplicates([...jobs.values()]);
 
-    const queue = toCheck([...jobs.values()], { listedIds, at }).slice(0, maxChecks);
+    const queue = toCheck([...jobs.values()], { listedIds, at, only }).slice(0, maxChecks);
     log(`Checking ${queue.length} postings one by one`);
     const checks = new Map(await Promise.all(queue.map(async (j) => [j.id, await checkPosting(j.url, http)])));
 
@@ -191,15 +195,22 @@ export async function scrape({ db, store = localStore(db), http, boards, maxChec
         job.checked_at = at;
         // The posting's own date beats Workday's "30+ days ago".
         if (check.posted_at) job.posted_at = check.posted_at;
-        if (check.state === "open") setText(job, check.text, check.meta, at);
+        if (check.state === "open") {
+          const waiting = !!job.gated_reason && !job.text;
+          setText(job, check.text, check.meta, at);
+          if (waiting && job.text) regate(job);
+        }
       }
       const was = job.state;
-      if (was !== "closed" || listed) Object.assign(job, decideState(job, { listed, misses: job.misses, check, at }));
+      if ((was !== "closed" || listed) && (listed || !only || only.has(job.board))) Object.assign(job, decideState(job, { listed, misses: job.misses, check, at }));
       if (job.state === "closed" && was !== "closed") newlyClosed.push({ id: job.id, company: job.company, title: job.title, reason: job.state_reason, url: job.url });
       if (was === "closed" && job.state === "open") reopened.push(`${job.company}: ${job.title}`);
       // Re-read every night, so a rule change reaches every stored role.
       job.features = job.text ? extractFeatures(job.text, job.meta || {}) : null;
     }
+
+    // Postings read just now may be copies of roles already here, or the original.
+    duplicates += hideDuplicates([...jobs.values()]);
 
     const reposts = carryScores([...jobs.values()], scores);
     await store.saveJobs([...jobs.values()]);

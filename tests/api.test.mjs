@@ -116,3 +116,11 @@ test("nothing posted more than 60 days ago is listed or sent to the head-hunt", 
   const s = await shortlist(db, { min: 0, ids: ["stale"] });
   assert.deepEqual(s.roles.map((r) => r.id).sort(), ["fresh", "reposted"]);
 });
+
+test("a role that may be gone never hides one confirmed open", () => {
+  const same = { title: "PMO Consultant", company: "Capco" };
+  const v = buildView([job("gone", { ...same, state: "unconfirmed" }), job("open", same)], new Map([["gone", deep(80, "APPLY + TAILOR")], ["open", deep(60, "APPLY")]]));
+  const by = Object.fromEntries(v.map((r) => [r.id, r.held_back]));
+  assert.equal(by.open, null);
+  assert.ok(by.gone);
+});

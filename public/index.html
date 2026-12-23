@@ -136,12 +136,14 @@
     ["apply", "Apply", "The full posting was read against your record, and it is worth an application."],
     ["unread", "Not read yet", "Looks promising on an automatic estimate. The next head-hunt reads the full posting."],
     ["stretch", "Stretch", "The full posting was read. Possible, with a real gap to explain."],
+    ["unconfirmed", "Not confirmed open", "The employer's site refused the nightly check, so these may be gone. Open the link before spending time on one."],
     ["low", "Low match", "Read and marked skip, or a weak estimate."],
     ["excluded", "Excluded", "Needs a language you do not speak, or only takes people already living in Poland."],
     ["closed", "Closed", "No longer open."],
   ];
   const TABS = [["todo", "To decide"], ["flagged", "Flagged"], ["applied", "Applied"], ["dismissed", "Dismissed"], ["all", "All"]];
   const LIVE = ["apply", "unread", "stretch"];
+  const sectionOf = (j) => (LIVE.includes(j.group) && j.state === "unconfirmed" ? "unconfirmed" : j.group);
 
   // --- storage on this device ---------------------------------------------------
   const K = { cache: "pipeline.tracking.v1", queue: "pipeline.queue.v1", key: "pipeline.editkey.v1", view: "pipeline.view.v1", imported: "pipeline.imported.v1", oldFlags: "pipeline.flags.v1", oldTypes: "pipeline.categories.pending.v1" };
@@ -324,11 +326,11 @@
     const held = el && { id: el.id, value: el.value, at: el.selectionStart };
     $("list").innerHTML = !jobs.length ? "" : !list.length ? `<p class="empty">${view.q || view.type || view.city || view.trust ? 'No role matches these filters. <button class="link" data-act="clear">Clear filters</button>' : { todo: "Nothing left to decide. New roles arrive overnight.", flagged: "Nothing flagged yet.", applied: "No applications recorded yet.", dismissed: "Nothing dismissed.", all: "" }[view.tab]}</p>`
       : ["todo", "all"].includes(view.tab) ? SECTIONS.map(([k, title, hint]) => {
-        const rows = list.filter((j) => j.group === k);
+        const rows = list.filter((j) => sectionOf(j) === k);
         if (!rows.length) return "";
         const body = () => `<p class="hint">${hint}</p>${rows.map(card).join("")}`;
         if (LIVE.includes(k)) return `<section><h2>${title} (${rows.length})</h2>${body()}</section>`;
-        const open = openSecs.has(k) || !!view.q;
+        const open = openSecs.has(k) || !!view.q || view.trust === k;
         return `<details data-sec="${k}" ${open ? "open" : ""}><summary class="sec">${title} (${rows.length})</summary>${open ? body() : ""}</details>`;
       }).join("") : `<div style="height:12px"></div>${list.map(card).join("")}`;
     for (const id of ["q", "type", "city", "trust"]) $(id).classList.toggle("set", !!view[id]);
@@ -383,7 +385,7 @@
       ({ jobs, sample } = d);
       const open = jobs.filter((j) => LIVE.includes(j.group) && !j.held_back), sure = open.filter((j) => j.state === "open").length;
       const old = d.updated_at ? (Date.now() - Date.parse(d.updated_at)) / 36e5 : null;
-      $("status").textContent = `${open.length} roles worth a look, ${sure} confirmed open. ${d.updated_at ? `Last checked ${date(d.updated_at)}, ${new Date(d.updated_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` : ""}`;
+      $("status").textContent = `${sure} open roles worth a look${open.length > sure ? `, and ${open.length - sure} not confirmed` : ""}. ${d.updated_at ? `Last checked ${date(d.updated_at)}, ${new Date(d.updated_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` : ""}`;
       $("notice").hidden = !(sample || old > 30);
       $("notice").textContent = sample ? "This is a preview using the current site's data. The old build never recorded whether a role was really confirmed open, so every role shows as not confirmed until the new nightly run starts."
         : `The nightly check has not finished for ${Math.round(old)} hours, so some of these roles may have closed.`;
