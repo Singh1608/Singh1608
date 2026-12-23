@@ -11,7 +11,7 @@ import { companyKey, jobBoardOf } from "./jobboards.js";
 import { assess } from "./scoring/fit.js";
 import { extractFeatures, scoreRole } from "./scoring/headhunter.js";
 import { hashText, hideDuplicates, normTitle, readBoards } from "./scrape.js";
-import { MIN_AUTO } from "./view.js";
+import { MIN_AUTO, tooOld } from "./view.js";
 
 const DAY = 86_400_000;
 
@@ -27,17 +27,21 @@ export async function discover({ boards, http, log = () => {}, skip = new Set(),
   // own link also hides its job board copy.
   const duplicates = hideDuplicates(jobs);
 
-  const counts = { listed: ok.reduce((n, r) => n + r.fetched, 0), fitting: jobs.length, duplicates, known: 0, older: 0, in_polish: 0, other_language: 0, only_in_poland: 0, low: 0 };
+  const counts = { listed: ok.reduce((n, r) => n + r.fetched, 0), fitting: jobs.length, duplicates, known: 0, older: 0, too_old: 0, in_polish: 0, other_language: 0, only_in_poland: 0, low: 0 };
   const roles = [], poland_only = [];
   await Promise.all(jobs.map(async (j) => {
     if (j.gated_reason) return;
     if (skip.has(j.id) || skip.has(j.url)) { counts.known++; return; }
+    if (tooOld(j, now)) { counts.too_old++; return; }
     if (!fresh(j)) { counts.older++; return; }
     const needsForm = /greenhouse\.io\//.test(j.url);
     if ((j.text || "").length < 400 || needsForm) {
       const c = await checkPosting(j.url, http);
       if ((c.text || "").length > (j.text || "").length) j.text = c.text;
       j.meta = { ...j.meta, ...c.meta };
+      // The posting's own date can be older than the one on the board's list.
+      if (c.posted_at) j.posted_at = c.posted_at;
+      if (tooOld(j, now)) { counts.too_old++; return; }
     }
     if (!assess(j).usable) { counts.low++; return; }
     const f = extractFeatures(j.text, j.meta || {}), s = scoreRole(j, f);

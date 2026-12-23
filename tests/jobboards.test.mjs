@@ -95,6 +95,9 @@ test("discover: the rules and score without a database", async () => {
   const later = await discover({ boards: [JJ], http, now: at + 9 * 86_400_000, days: 1, min: 0 });
   assert.equal(later.roles.length, 0);
   assert.equal(later.counts.older, 2);
+  const muchLater = await discover({ boards: [JJ], http, now: at + 90 * 86_400_000, min: 0 });
+  assert.equal(muchLater.roles.length, 0);
+  assert.equal(muchLater.counts.too_old, 2);
 });
 
 test("the contract label comes from the listing, not from similar jobs", () => {

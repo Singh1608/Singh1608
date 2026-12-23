@@ -305,7 +305,8 @@
   const cityOf = (j) => j.place.split(" · ")[0].replace(/ \+\d+$/, "").split(", ");
   function inTab(j, tab) {
     const s = mine(j.id).status;
-    if (tab === "all") return true;
+    // Over 60 days old: shown only under a tab he put it in himself.
+    if (tab === "all") return j.group !== "old";
     if (tab !== "todo") return s === tab;
     return s === "new" && LIVE.includes(j.group) && !j.held_back;
   }
@@ -337,7 +338,7 @@
   function fillFilters() {
     $("type").innerHTML = `<option value="">All types</option>${Object.entries(TYPES).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}`;
     const n = {};
-    for (const j of jobs) for (const c of cityOf(j)) n[c] = (n[c] || 0) + 1;
+    for (const j of jobs) if (j.group !== "old") for (const c of cityOf(j)) n[c] = (n[c] || 0) + 1;
     $("city").innerHTML = `<option value="">All cities</option>${Object.keys(n).sort((a, b) => n[b] - n[a]).map((c) => `<option>${esc(c)}</option>`).join("")}`;
     for (const id of ["type", "city", "trust"]) { $(id).value = view[id]; if ($(id).value !== view[id]) { view[id] = ""; $(id).value = ""; } }
   }

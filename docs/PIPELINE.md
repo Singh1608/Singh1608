@@ -33,6 +33,12 @@ bin/pipeline.mjs scrape   --->   Postgres   <--->   api/*  <---  reads the short
 
 A board that fails, or whose list may be cut short, never counts against a role.
 
+## Sixty days
+
+Nothing posted more than 60 days ago is listed, scored or emailed (`MAX_AGE_DAYS`
+in `src/view.js`). The employer's date counts; without one, the day the role was
+first found. A role he already flagged or applied to stays under that tab.
+
 ## Who a posting will accept
 
 He would be relocating, so this decides whether applying is worth it.

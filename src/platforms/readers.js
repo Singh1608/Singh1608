@@ -89,7 +89,9 @@ async function smartrecruiters({ name, slug }, http) {
 // own page gives the real one, and overrides this when it is read.
 export function relativeDate(text, now = Date.now()) {
   const t = String(text || "").toLowerCase();
-  const n = t.includes("today") ? 0 : t.includes("yesterday") ? 1 : Number((t.match(/(\d+)\+?\s*day/) || [])[1]);
+  // "30+ days ago" can be a year. Unknown, until the posting itself says.
+  if (/\d\+\s*day/.test(t)) return null;
+  const n = t.includes("today") ? 0 : t.includes("yesterday") ? 1 : Number((t.match(/(\d+)\s*day/) || [])[1]);
   return Number.isFinite(n) ? new Date(now - n * 86_400_000).toISOString() : null;
 }
 
@@ -366,6 +368,15 @@ async function cornerstone({ name, slug, site }, http) {
 
 // Server-rendered search results, 25 a page, filtered to Poland by the site.
 // `path` covers sites that live under a brand folder (careers.ey.com/ey/).
+// EY shows no dates. SuccessFactors numbers jobs in one series for all employers
+// on a data centre, and other employers' dates put number 1450773633 on 23 October
+// 2026. A lower number was issued before then, which is all the 60-day rule needs.
+// Later undated jobs count from the day they are first found.
+export function issuedBy(url) {
+  const id = Number((String(url).match(/\/(\d{9,11})\/?$/) || [])[1]);
+  return id % 100 === 33 && id < 1450773633 ? "2026-10-23T00:00:00.000Z" : null;
+}
+
 async function successfactors({ name, host, path = "" }, http) {
   const seen = new Map();
   for (let p = 0; p < 20; p++) {
@@ -384,7 +395,7 @@ async function successfactors({ name, host, path = "" }, http) {
         title: decode(a[2]).trim(), company: name, url: link,
         // The search is already limited to Poland; the path names the city.
         location: joinLoc(cell("jobLocation") || cityFromPath(link), "Poland"),
-        description: "", posted_at: isoDate(cell("jobDate")),
+        description: "", posted_at: isoDate(cell("jobDate")) || issuedBy(link),
       });
     }
     if (rows.length < 25) return { jobs: [...seen.values()], complete: true };

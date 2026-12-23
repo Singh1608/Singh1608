@@ -27,7 +27,7 @@ export async function shortlist(db, { min = MIN_AUTO, ids = [], urls = [], short
   const view = await loadView(db, { withText: true });
   const wanted = new Set([...ids, ...urls.map(extraId)]);
   const known = new Set(view.map((r) => r.url));
-  const picked = view.filter((r) =>
+  const picked = view.filter((r) => r.group !== "old").filter((r) =>
     wanted.has(r.id) || urls.includes(r.url) ||
     (!r.held_back && ["apply", "unread", "stretch"].includes(r.group) && (r.deep || r.auto.total >= min)));
   return {

@@ -82,7 +82,8 @@ test("one bad date does not lose the board", async () => {
 test("relative Workday dates", () => {
   const now = Date.parse("2026-12-23T00:00:00Z");
   assert.equal(relativeDate("Posted Today", now).slice(0, 10), "2026-12-23");
-  assert.equal(relativeDate("Posted 30+ Days Ago", now).slice(0, 10), "2026-11-23");
+  assert.equal(relativeDate("Posted 12 Days Ago", now).slice(0, 10), "2026-12-11");
+  assert.equal(relativeDate("Posted 30+ Days Ago", now), null, "could be a year");
   assert.equal(relativeDate("", now), null);
 });
 
@@ -122,4 +123,11 @@ test("Oracle and Phenom sites that return short pages are still read to the end"
     assert.equal(r.jobs.length, 60);
     assert.equal(r.complete, true);
   }
+});
+
+test("an undated EY job is dated by its number", async () => {
+  const row = (id) => `<tr class="data-row"><td><a class="jobTitle-link" href="/ey/job/Warszawa-Consultant/${id}/">Consultant ${id}</a><span class="jobLocation">Warszawa, PL</span></td></tr>`;
+  const { http } = fakeNet({ "https://careers.ey.com/*": { body: `<table id="searchresults">${row(1379068433)}${row(1467217233)}${row(1243802501)}</table>` } });
+  const r = await READERS.successfactors({ name: "EY", host: "careers.ey.com", path: "/ey" }, http);
+  assert.deepEqual(r.jobs.map((j) => j.posted_at && j.posted_at.slice(0, 10)), ["2026-10-23", null, null]);
 });

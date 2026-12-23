@@ -33,7 +33,7 @@ Data
       --from <url>      where the old pipeline is (default: the live site)
   export              write out the roles
       --format <f>      json (default) or csv
-      --group <g>       apply, unread, stretch, low, excluded or closed
+      --group <g>       apply, unread, stretch, low, excluded, old or closed
   headhunt pull       the shortlist with posting text, for scoring
       --min <n>         lowest automatic estimate to include (default 55)
       --new             only roles that need scoring

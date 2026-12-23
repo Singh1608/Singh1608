@@ -10,6 +10,12 @@ import { latestScores, loadJobs } from "./store.js";
 
 export const MAX_PER_COMPANY = 5;
 export const MIN_AUTO = 55; // an unread role needs this to be worth reading
+export const MAX_AGE_DAYS = 60; // his rule: nothing posted longer ago than this
+
+// By the employer's posting date. Without one, by the day it was first found: a
+// role seen 61 days ago was posted at least that long ago.
+const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / 86_400_000)) : null);
+export const tooOld = (job, now = Date.now()) => (daysSince(job.posted_at, now) ?? daysSince(job.first_seen, now) ?? 0) > MAX_AGE_DAYS;
 
 const PLACES = [
   ["Warsaw", /\b(warsaw|warszawa|warschau)\b/i], ["Kraków", /\b(krak[oó]w|cracow)\b/i], ["Wrocław", /wroc[lł]aw/i],
@@ -34,15 +40,17 @@ export function placeOf(job) {
 //   low       head-hunted SKIP, or a low estimate
 //   excluded  needs a language he does not speak, only takes people already in
 //             Poland, or marked EXCLUDED
+//   old       posted over MAX_AGE_DAYS ago: on no list, but kept in the data so a
+//             role he applied to stays under Applied
 //   closed    no longer open
-function groupOf({ job, deep, auto }) {
+function groupOf({ job, deep, auto, now }) {
   if (job.state === "closed" || deep?.verdict === "CLOSED") return "closed";
+  if (tooOld(job, now)) return "old";
   if (auto.excluded || deep?.verdict === "EXCLUDED") return "excluded";
   if (deep) return /^APPLY/.test(deep.verdict) ? "apply" : deep.verdict === "STRETCH" ? "stretch" : "low";
   return auto.total >= MIN_AUTO ? "unread" : "low";
 }
-const GROUP_ORDER = ["apply", "unread", "stretch", "low", "excluded", "closed"];
-const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / 86_400_000)) : null);
+const GROUP_ORDER = ["apply", "unread", "stretch", "low", "excluded", "old", "closed"];
 
 export function buildView(jobs, scores, now = Date.now()) {
   const roleOf = (j) => `${companyKey(j.company)}|${normTitle(j.title)}`;
@@ -56,7 +64,7 @@ export function buildView(jobs, scores, now = Date.now()) {
     return {
       job, deep, auto, score,
       id: job.id, company: job.company, title: job.title, url: job.url,
-      group: groupOf({ job, deep, auto }),
+      group: groupOf({ job, deep, auto, now }),
       // "read": scored from the whole posting. "estimate": keyword rules, or
       // the title alone when the posting has not been read.
       score_kind: deep ? "read" : "estimate",
@@ -91,7 +99,7 @@ export function buildView(jobs, scores, now = Date.now()) {
   // the list. Held-back roles stay in the data and show under "All".
   const twins = new Map(), perCompany = new Map();
   for (const r of roles) {
-    if (r.group === "closed" || r.group === "excluded" || r.group === "low") continue;
+    if (["closed", "old", "excluded", "low"].includes(r.group)) continue;
     const who = companyKey(r.company), k = roleOf(r);
     if (twins.has(k)) { twins.get(k).similar++; r.held_back = "same title as a role above"; continue; }
     twins.set(k, r);

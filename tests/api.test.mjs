@@ -8,7 +8,8 @@ import { hashText } from "../src/scrape.js";
 import { extractFeatures } from "../src/scoring/headhunter.js";
 import { call, posting, testDb } from "./helpers.mjs";
 
-const job = (id, o = {}) => ({ id, company: "Capco", title: `Business Analyst ${id}`, url: `https://job-boards.greenhouse.io/capco/jobs/${id}`, location: "Warsaw, Poland", state: "open", misses: 0, text: posting(), text_hash: hashText(posting()), features: extractFeatures(posting()), first_seen: "2026-12-01", ...o });
+const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const job = (id, o = {}) => ({ id, company: "Capco", title: `Business Analyst ${id}`, url: `https://job-boards.greenhouse.io/capco/jobs/${id}`, location: "Warsaw, Poland", state: "open", misses: 0, text: posting(), text_hash: hashText(posting()), features: extractFeatures(posting()), first_seen: daysAgo(3), ...o });
 const deep = (score, verdict, o = {}) => ({ score, verdict, ...o });
 
 test("roles read in full lead; the automatic score is only an estimate", () => {
@@ -99,4 +100,19 @@ test("private endpoints need the edit key, and production never falls back to ol
     assert.equal(down.code, 503);
     assert.ok(!/127\.0\.0\.1/.test(JSON.stringify(down.body)), "errors do not leak the database address");
   } finally { process.env = saved; }
+});
+
+test("nothing posted more than 60 days ago is listed or sent to the head-hunt", async () => {
+  const jobs = [
+    job("fresh", { posted_at: daysAgo(59) }),
+    job("stale", { company: "Citi", posted_at: daysAgo(62) }),
+    job("reposted", { company: "GFT", posted_at: daysAgo(5), first_seen: daysAgo(90) }),
+    job("undated", { company: "BNY", first_seen: daysAgo(90) }),
+  ];
+  const v = buildView(jobs, new Map([["stale", deep(83, "APPLY + TAILOR")]]));
+  assert.deepEqual(Object.fromEntries(v.map((r) => [r.id, r.group])), { fresh: "unread", reposted: "unread", stale: "old", undated: "old" });
+  const db = await testDb();
+  await saveJobs(db, jobs);
+  const s = await shortlist(db, { min: 0, ids: ["stale"] });
+  assert.deepEqual(s.roles.map((r) => r.id).sort(), ["fresh", "reposted"]);
 });
