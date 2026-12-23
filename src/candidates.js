@@ -5,7 +5,7 @@
 // Tried on 23 December 2026 and left out: KPMG, Deloitte CE, Revolut, Klarna and
 // Payhawk are not at the address guessed; Visa, Sii, Standard Chartered, N26,
 // SumUp and Airwallex answered but had no matching Poland roles. The Workday
-// ones below were refused for asking too often, so they are still unknown.
+// ones below were refused with HTTP 429, so they are still unknown.
 //
 // Chosen because the old list missed them: banks, payment firms and consultancies
 // with offices in Poland. The addresses are best guesses until probed.

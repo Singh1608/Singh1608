@@ -145,7 +145,7 @@ const REASONS = {
   timeout: () => "the site did not answer in time",
   network: () => "the site could not be reached",
   server_error: (e) => `the site had an error (HTTP ${e.status})`,
-  skipped: () => "not checked: the platform was refusing requests",
+  skipped: () => "not checked: the employer's site was refusing requests, or the run ran out of time",
   bad_data: () => "the site's answer could not be read",
 };
 

@@ -6,10 +6,11 @@
 //
 //   1. A request either returns data or throws a FetchProblem that says what
 //      went wrong. Nothing is swallowed.
-//   2. Hosts that share a platform share a lane: a few requests at a time,
-//      spaced out. HTTP 429 ("too many requests") pauses the whole lane, for
-//      longer each time. If that does not help, or several employers refuse in
-//      a row, the lane closes for the rest of the run.
+//   2. Hosts that share a platform share a lane: one or a few requests at a
+//      time, spaced out. Refusals are handled per host, because they are per
+//      employer: on the same night Workday answers for Guidewire and says
+//      "too many requests" for Citi. A refusing host is asked again after a
+//      pause, at most twice, then left alone for the rest of the run.
 //
 // The user agent is honest. If a site does not want this client, the role is
 // reported as unconfirmed; there is no attempt to look like a browser.
@@ -28,7 +29,7 @@ export class FetchProblem extends Error {
 }
 
 const LANES = [
-  { key: "workday", re: /\.myworkday(jobs|site)\.com$/, concurrency: 1, gapMs: 5000 },
+  { key: "workday", re: /\.myworkday(jobs|site)\.com$/, concurrency: 1, gapMs: 2500 },
   { key: "greenhouse", re: /(^|\.)greenhouse\.io$/, concurrency: 3, gapMs: 200 },
   { key: "smartrecruiters", re: /(^|\.)smartrecruiters\.com$/, concurrency: 2, gapMs: 300 },
   { key: "teamtailor", re: /(^|\.)teamtailor\.com$/, concurrency: 2, gapMs: 300 },
@@ -53,23 +54,29 @@ export function createHttp({
   now = Date.now,
   timeoutMs = 15_000,
   attempts = 3,
-  // Consecutive refusals from different hosts in one lane before it closes.
-  breakerLimit = 6,
-  // Pauses after a 429, while nothing in the lane succeeds. Then it closes.
-  pausesMs = [30_000, 60_000, 120_000, 240_000],
+  // Pauses for one host after a 429 while nothing succeeds. Then it closes.
+  pausesMs = [30_000, 120_000],
+  // Refusals (401, 403) in a row from one host before it closes.
+  refusalLimit = 3,
   // After this long nothing more is sent, so a run always gets to save.
   budgetMs = Infinity,
 } = {}) {
   const lanes = new Map();
+  const hosts = new Map();
   const stats = { requests: 0, retries: 0, pauses: 0 };
   const started = now();
 
   function laneState(host) {
     const cfg = laneFor(host);
     if (!lanes.has(cfg.key)) {
-      lanes.set(cfg.key, { ...cfg, active: 0, nextAt: 0, waiting: [], refusedHosts: new Set(), pausedUntil: 0, pauses: 0, closed: false });
+      lanes.set(cfg.key, { ...cfg, active: 0, nextAt: 0, waiting: [] });
     }
     return lanes.get(cfg.key);
+  }
+
+  function hostState(host) {
+    if (!hosts.has(host)) hosts.set(host, { host, pausedAt: -Infinity, pausedUntil: 0, pauses: 0, refusals: 0, closed: false });
+    return hosts.get(host);
   }
 
   async function enter(lane) {
@@ -78,8 +85,6 @@ export function createHttp({
     const at = Math.max(now(), lane.nextAt);
     lane.nextAt = at + lane.gapMs;
     if (at > now()) await sleep(at - now());
-    // A pause may have started, or grown, while this one waited.
-    while (!lane.closed && lane.pausedUntil > now()) await sleep(lane.pausedUntil - now());
   }
   function leave(lane) {
     const next = lane.waiting.shift();
@@ -89,12 +94,18 @@ export function createHttp({
 
   const askedToWait = (res) => Math.min((Number(res?.headers?.get?.("retry-after")) || 0) * 1000, 300_000);
 
-  function pauseLane(lane, sentAt, res) {
+  // Who refused and what they asked for: the site itself, or a service in front.
+  function refusalDetail(res) {
+    const h = (k) => res.headers.get(k);
+    return [res.status === 429 ? "too many requests" : "", h("retry-after") ? `asked to wait ${h("retry-after")}s` : "", h("server") ? `answered by ${h("server")}` : ""].filter(Boolean).join(", ");
+  }
+
+  function pause(site, sentAt, res) {
     // Requests already in flight when the pause began do not count twice.
-    if (sentAt < lane.pausedAt) return;
-    if (lane.pauses >= pausesMs.length) { lane.closed = true; return; }
-    lane.pausedAt = now();
-    lane.pausedUntil = now() + Math.max(askedToWait(res), pausesMs[lane.pauses++]);
+    if (sentAt < site.pausedAt) return;
+    if (site.pauses >= pausesMs.length) { site.closed = true; return; }
+    site.pausedAt = now();
+    site.pausedUntil = now() + Math.max(askedToWait(res), pausesMs[site.pauses++]);
     stats.pauses++;
   }
 
@@ -128,28 +139,31 @@ export function createHttp({
   // Returns the parsed body, or { data, url } of the final address with `full`.
   async function request(url, { method = "GET", body, headers = {}, as = "json", full = false } = {}) {
     const host = new URL(url).hostname;
-    const lane = laneState(host);
+    const lane = laneState(host), site = hostState(host);
     for (let attempt = 0; ; attempt++) {
-      if (lane.closed) throw new FetchProblem("skipped", { url, detail: `${lane.key} was refusing requests, so the rest were not sent` });
-      if (now() - started > budgetMs) throw new FetchProblem("skipped", { url, detail: "the run was out of time" });
-      await enter(lane);
       let out, sentAt;
-      try {
-        // The lane may have closed while this request waited its turn.
-        if (lane.closed) continue;
-        sentAt = now();
-        out = await once(url, { method, body, headers, as });
-      } finally {
-        leave(lane);
+      while (!out) {
+        if (site.closed) throw new FetchProblem("skipped", { url, detail: `${host} was refusing requests, so it was not asked again` });
+        if (now() - started > budgetMs) throw new FetchProblem("skipped", { url, detail: "the run was out of time" });
+        // Waited out before taking a slot, so other employers are not held up.
+        if (site.pausedUntil > now()) { await sleep(site.pausedUntil - now()); continue; }
+        await enter(lane);
+        try {
+          // It may have been refused while this request waited its turn.
+          if (site.closed || site.pausedUntil > now()) continue;
+          sentAt = now();
+          out = await once(url, { method, body, headers, as });
+        } finally {
+          leave(lane);
+        }
       }
       const status = out.res?.status ?? null;
       if (out.res?.ok && !out.problem) {
-        lane.refusedHosts.clear();
-        lane.pauses = 0;
+        site.pauses = site.refusals = 0;
         return full ? { data: out.data, url: out.res.url || url } : out.data;
       }
       const retry = attempt + 1 < attempts && (out.problem ? out.problem.kind !== "bad_data" : RETRYABLE.has(status));
-      if (status === 429) pauseLane(lane, sentAt, out.res);
+      if (status === 429) pause(site, sentAt, out.res);
       if (retry) {
         stats.retries++;
         if (status !== 429) await sleep(Math.max(askedToWait(out.res), 2000 * 2 ** attempt));
@@ -158,10 +172,8 @@ export function createHttp({
       if (out.problem) throw out.problem;
       if (status === 404 || status === 410) throw new FetchProblem("not_found", { status, url });
       if (status === 401 || status === 403 || status === 429) {
-        lane.refusedHosts.add(host);
-        if (lane.refusedHosts.size >= breakerLimit) lane.closed = true;
-        const wait = out.res.headers.get("retry-after");
-        throw new FetchProblem("refused", { status, url, detail: status === 429 ? `too many requests${wait ? `, asked to wait ${wait}s` : ""}` : "" });
+        if (++site.refusals >= refusalLimit) site.closed = true;
+        throw new FetchProblem("refused", { status, url, detail: refusalDetail(out.res) });
       }
       throw new FetchProblem(status >= 500 ? "server_error" : "bad_data", { status, url });
     }
@@ -171,6 +183,6 @@ export function createHttp({
     json: (url, opts) => request(url, { ...opts, as: "json" }),
     text: (url, opts) => request(url, { ...opts, as: "text" }),
     stats,
-    closedLanes: () => [...lanes.values()].filter((l) => l.closed).map((l) => l.key),
+    refusingHosts: () => [...hosts.values()].filter((h) => h.closed).map((h) => h.host),
   };
 }

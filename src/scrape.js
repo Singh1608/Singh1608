@@ -183,7 +183,7 @@ export async function scrape({ db, http, boards, maxChecks = 400, log = () => {}
       boards_read: results.length,
       boards_ok: results.length - failed.length,
       boards_failed: failed.map((r) => ({ board: r.key, outcome: r.outcome, http_status: r.http_status, detail: r.detail })),
-      platforms_refusing: http.closedLanes?.() || [],
+      sites_refusing: http.refusingHosts?.() || [],
       requests: http.stats?.requests ?? null,
       jobs_total: jobs.size, states,
       added: added.map((j) => `${j.company}: ${j.title}`),

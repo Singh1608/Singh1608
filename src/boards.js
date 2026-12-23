@@ -5,10 +5,10 @@
 //   wide  read one night in four: employers with Poland offices in industries
 //         far from his record (pharma, manufacturing, games ...)
 //
-// The old build read all 169 every night. 54 of those are on Workday, which
-// answers HTTP 429 (too many requests) after a handful, so Citi, PwC and State
-// Street went unread for weeks. Fewer boards a night, core first, leaves room
-// for the ones that matter.
+// The old build read all 169 every night. 54 of those are on Workday, where most
+// employers' sites answer HTTP 429 (too many requests) to this scraper, Citi,
+// PwC and State Street among them. `pipeline status` lists which ones and since
+// when. Core is read first, so a run cut short costs the others.
 //
 // Every entry was read successfully by its platform reader before it was added.
 // To add one: `pipeline probe --candidates` tries src/candidates.js and says
