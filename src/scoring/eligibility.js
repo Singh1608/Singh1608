@@ -49,6 +49,7 @@ const PERMIT = [
   re(`^\\W*(?:valid |legally |existing )*${RIGHT}\\b`),
   re("\\b(?:do(?:es)? not|don't|cannot|can't|can not|unable to|not able to|no)\\b[^.;]{0,40}\\b(?:visas?|sponsor\\w*|work permits?)\\b"),
   re("\\bwithout (?:visa )?sponsorship\\b"),
+  /\bable to work in (?:poland|the european union|the eu)\b|\bability to work in (?:poland|the european union|the eu)\b/i,
   // Living in Europe already, which is not the same as Poland.
   re(`\\b(?:open(?:ed)?|only|suitable)\\b[^.]{0,20}\\b${PEOPLE}\\s+${PLACED}\\s+(?:in|within)\\s+(?:the\\s+)?(?:europe|eu\\b)`),
   re("\\bcitizenship of an? (?:eu|european)|\\b(?:eu|european union) citizen(?:s|ship)?\\b"),
@@ -96,6 +97,20 @@ const ASKS_PERMIT = /\b(?:visa|sponsorship|work permits?|right to work|entitling
 export function formQuestions(labels = []) {
   const clean = labels.map((l) => String(l || "").replace(/\s+/g, " ").trim());
   return { location: clean.find((l) => ASKS.test(l))?.slice(0, 160) || null, permit: clean.find((l) => ASKS_PERMIT.test(l))?.slice(0, 160) || null };
+}
+
+// How the job is contracted. Freelance ("B2B") means invoicing as a business, so
+// there is no employer to sponsor a visa. The text wins over the job board's own
+// field, which often ticks both boxes. Returns "employment", "freelance",
+// "either" or null when nothing says.
+const FREELANCE = /\bb2b\s+(?:contracts?|cooperation|agreement|basis|only|net|vat)\b|\b(?:on|via|contract type:?|contract:|cooperation:?)\s+(?:an?\s+)?b2b\b|\(b2b\b|\/\s*b2b\b|\bvat[,)]?\s*\(?b2b\b|\bbased on a b2b\b|\bfreelance contract\b/i;
+const EMPLOYED = /\bcontract of employment\b|\bemployment contract\b|\bumow[aęy] o prac[eęy]\b|\buop\b|\bpermanent (?:contract|position|role|employment)\b/i;
+export function contractOf(text, types = null) {
+  const t = String(text || ""), f = FREELANCE.test(t), e = EMPLOYED.test(t);
+  if (f || e) return f && e ? "either" : f ? "freelance" : "employment";
+  const listed = [types].flat().filter(Boolean).map((x) => String(x).toUpperCase());
+  const c = listed.includes("CONTRACTOR"), full = listed.includes("FULL_TIME");
+  return c && full ? "either" : c ? "freelance" : full ? "employment" : null;
 }
 
 // A posting written in Polish is for people who read Polish, whether or not it

@@ -2,7 +2,7 @@
 // application form, read on 23 December 2026.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { eligibility, formQuestions, writtenInPolish } from "../src/scoring/eligibility.js";
+import { contractOf, eligibility, formQuestions, writtenInPolish } from "../src/scoring/eligibility.js";
 import { extractFeatures, scoreRole } from "../src/scoring/headhunter.js";
 import { buildView } from "../src/view.js";
 import { posting } from "./helpers.mjs";
@@ -77,6 +77,7 @@ test("work permits and visas", () => {
     "You must have legal working rights in the country of your residence within the European region.",
     "This is a remote role open to candidates based in Europe.",
     "EU Work Permit",
+    "To be able to work in Poland and the European Union on a full-time basis.",
   ]) assert.ok(permit(s), s);
   for (const s of [
     "Knowledge of Visa and Mastercard rules and requirements.",
@@ -118,4 +119,13 @@ test("such a role is excluded even when it was scored APPLY, and says why", () =
   const groups = Object.fromEntries(buildView([job, ...rest], new Map()).map((x) => [x.id, x.group]));
   assert.equal(groups.b0, "excluded");
   assert.notEqual(groups.b1, "excluded");
+});
+
+test("freelance or employed", () => {
+  for (const s of ["Rate: 160 pln/h net + VAT, B2B", "Rate: up to 90 PLN/h (B2B)", "Salary: 450-600 PLN/day on B2B", "Budget: 200-220 pln/h + VAT/ B2B", "We offer a flexible collaboration model based on a B2B contract, with the opportunity", "B2B Cooperation via Antal"]) assert.equal(contractOf(s), "freelance", s);
+  for (const s of ["Type of contract: Employment contract", "Contract of employment", "This full-time and permanent position is based in Poland"]) assert.equal(contractOf(s), "employment", s);
+  assert.equal(contractOf("Experience in B2B SaaS and B2B e-commerce environments. Support B2B sales activities."), null);
+  assert.equal(contractOf("Contract of employment or B2B contract"), "either");
+  assert.equal(contractOf("", ["CONTRACTOR"]), "freelance");
+  assert.equal(contractOf("", "FULL_TIME"), "employment");
 });

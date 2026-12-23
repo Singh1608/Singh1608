@@ -70,6 +70,7 @@ export function buildView(jobs, scores, now = Date.now()) {
       permit: job.features?.eligibility?.permit || job.features?.form?.permit || null,
       asks_location: job.features?.form?.location || null,
       welcome: job.features?.eligibility?.welcome || null,
+      contract: job.features?.contract || null,
       place: placeOf(job),
       category: categorize(job.title),
       state: job.state, state_source: job.state_source, state_reason: job.state_reason,
@@ -109,7 +110,7 @@ export async function loadView(db, { withText = false } = {}) {
 const LIST_FIELDS = [
   "id", "company", "title", "url", "group", "score", "score_kind", "band", "verdict", "gap", "stale_score", "excluded", "place", "category",
   "state", "state_source", "state_reason", "confirmed_at", "closed_at", "first_seen", "posted_at", "age_days", "similar", "held_back",
-  "via", "apply_url", "permit", "asks_location", "welcome",
+  "via", "apply_url", "permit", "asks_location", "welcome", "contract",
 ];
 export const listItem = (r) => Object.fromEntries(LIST_FIELDS.filter((k) => r[k] !== null && r[k] !== false && r[k] !== 0 && r[k] !== undefined).map((k) => [k, r[k]]));
 

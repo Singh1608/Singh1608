@@ -74,7 +74,7 @@ function fromPosting(p, url, html) {
     title: oneLine(p.title), company: oneLine(p.hiringOrganization?.name), url,
     location: joinLoc(places.map((a) => a.addressLocality), inPoland ? "Poland" : places.map((a) => a.addressCountry?.name || a.addressCountry)),
     description: plainText(p.description), posted_at: isoDate(p.datePosted),
-    meta: { apply_url: applyLink(html), mode: /telecommute/i.test(String(p.jobLocationType)) ? "remote" : null, salary: !!p.baseSalary },
+    meta: { apply_url: applyLink(html), mode: /telecommute/i.test(String(p.jobLocationType)) ? "remote" : null, salary: !!p.baseSalary, employment: p.employmentType || null },
   };
 }
 

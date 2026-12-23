@@ -49,7 +49,7 @@ export async function discover({ boards, http, log = () => {}, skip = new Set(),
     roles.push({
       id: j.id, company: j.company, title: j.title, url: j.url, apply_url: j.meta?.apply_url || null, via: jobBoardOf(j.url), location: j.location, posted_at: j.posted_at,
       score: s.total, score_basis: s.basis, score_parts: s.parts,
-      permit: f.eligibility.permit || f.form?.permit || null, asks_location: f.form?.location || null, welcome: f.eligibility.welcome,
+      permit: f.eligibility.permit || f.form?.permit || null, asks_location: f.form?.location || null, welcome: f.eligibility.welcome, contract: f.contract,
       text: short ? brief(text) : text, text_hash: j.text ? hashText(j.text) : null,
     });
   }));

@@ -42,6 +42,7 @@ He would be relocating, so this decides whether applying is worth it.
 | Only people already in Poland ("we are looking for Poland based candidates") | Excluded, with the sentence shown |
 | Written in Polish, or needs Polish or another language he does not speak | Excluded |
 | EU work permit needed, or no visa offered | Kept, with the sentence on the card |
+| Freelance (B2B) contract only | Kept, and flagged: there is no employer to sponsor a visa |
 | The application form asks where you live now | Kept, with the question on the card |
 | Nothing, or that it helps with a visa or relocation | Kept |
 
