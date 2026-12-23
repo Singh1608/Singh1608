@@ -50,19 +50,20 @@ test("links to the boards read here are usable, other aggregators are not", () =
 test("one employer under several names", () => {
   for (const n of ["Capco", "Capco Poland", "CAPCO POLAND Sp. z o.o."]) assert.equal(companyKey(n), "capco");
   assert.equal(companyKey("Citigroup"), companyKey("Citi"));
-  assert.equal(companyKey("Answear.com S.A."), "answear com");
+  assert.equal(companyKey("Answear.com S.A."), "answearcom");
   assert.notEqual(companyKey("Bank Millennium"), companyKey("mBank"));
 });
 
 test("the employer's own listing wins over a job board's", () => {
-  const own = { id: "o", company: "Capco", title: "Business Analyst (Banking)", url: "https://job-boards.greenhouse.io/capco/jobs/1", state: "open", first_seen: "2026-12-22" };
-  const copy = { id: "c", company: "Capco Poland", title: "Business Analyst", url: `${J}capco`, state: "open", first_seen: "2026-12-01" };
+  const own = { id: "o", company: "Capco", title: "Business Analyst (Banking) (f/m/x)", url: "https://job-boards.greenhouse.io/capco/jobs/1", state: "open", first_seen: "2026-12-22" };
+  const copy = { id: "c", company: "Capco Poland", title: "Business Analyst – Banking", url: `${J}capco`, state: "open", first_seen: "2026-12-01" };
   const byLink = { id: "l", company: "CAPCO", title: "BA, Banking", url: `${J}capco-2`, state: "open", first_seen: "2026-12-01", meta: { apply_url: "https://job-boards.greenhouse.io/capco/jobs/1?gh_src=x" } };
+  const sibling = { id: "s", company: "Capco", title: "Business Analyst (Payments)", url: `${J}capco-3`, state: "open", first_seen: "2026-12-01" };
   const other = { id: "z", company: "Scalo", title: "Business Analyst", url: `${J}scalo`, state: "open", first_seen: "2026-12-01" };
-  assert.equal(hideDuplicates([copy, byLink, own, other]), 2);
+  assert.equal(hideDuplicates([copy, byLink, own, other, sibling]), 2);
   assert.match(copy.gated_reason, /Capco directly/);
   assert.ok(byLink.gated_reason);
-  assert.ok(!own.gated_reason && !other.gated_reason);
+  assert.ok(!own.gated_reason && !other.gated_reason && !sibling.gated_reason);
 });
 
 test("job board roles through two nights: found, still listed, gone", async () => {

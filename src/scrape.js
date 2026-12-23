@@ -22,7 +22,8 @@ import { similarity } from "./text.js";
 import { addScores, adoptOldScores, finishRun, latestScores, loadJobs, saveBoardResults, saveJobs, startRun } from "./store.js";
 
 export const hashText = (t) => createHash("sha1").update(String(t || "").replace(/\s+/g, " ").trim()).digest("hex").slice(0, 16);
-export const normTitle = (t) => String(t || "").toLowerCase().replace(/\([^)]*\)/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// "(f/m/x)" goes; "(Banking)" stays, because "(Wealth Management)" is another job.
+export const normTitle = (t) => String(t || "").toLowerCase().replace(/\(\s*[a-zäöüł](?:\s*[/|,]\s*[a-zäöüł*]+)+\s*\)/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 const DAY = 86_400_000;
 const FULL_TEXT = 400;       // shorter than this is a teaser, not the posting

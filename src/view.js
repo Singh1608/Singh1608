@@ -45,9 +45,13 @@ const GROUP_ORDER = ["apply", "unread", "stretch", "low", "excluded", "closed"];
 const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / 86_400_000)) : null);
 
 export function buildView(jobs, scores, now = Date.now()) {
+  const roleOf = (j) => `${companyKey(j.company)}|${normTitle(j.title)}`;
+  // One listing of a role saying "Poland-based only" speaks for all of them.
+  const limited = new Map(jobs.filter((j) => j.features?.eligibility?.limit).map((j) => [roleOf(j), scoreRole(j, j.features).excluded]));
   const roles = jobs.filter((j) => !j.gated_reason).map((job) => {
     const deep = scores.get(job.id) || null;
-    const auto = job.estimate || scoreRole(job, job.features);
+    const own = job.estimate || scoreRole(job, job.features);
+    const auto = { ...own, excluded: own.excluded || limited.get(roleOf(job)) || null };
     const score = deep ? deep.score : auto.total;
     return {
       job, deep, auto, score,
@@ -87,7 +91,7 @@ export function buildView(jobs, scores, now = Date.now()) {
   const twins = new Map(), perCompany = new Map();
   for (const r of roles) {
     if (r.group === "closed" || r.group === "excluded" || r.group === "low") continue;
-    const who = companyKey(r.company), k = `${who}|${normTitle(r.title)}`;
+    const who = companyKey(r.company), k = roleOf(r);
     if (twins.has(k)) { twins.get(k).similar++; r.held_back = "same title as a role above"; continue; }
     twins.set(k, r);
     const n = perCompany.get(who) || 0;

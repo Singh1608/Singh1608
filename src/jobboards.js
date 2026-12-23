@@ -193,5 +193,6 @@ export function companyKey(name) {
     .replace(/[^a-z0-9]+/g, " ")
     .replace(/\b(?:spolka|akcyjna|ltd|limited|gmbh|inc|llc|plc|ag|nv|bv|group|polska|poland|polsce|sa|oddzial w)\b/g, " ")
     .replace(/\s+/g, " ").trim();
-  return ALIASES[k] || k || String(name || "").toLowerCase();
+  // "YourITeams" and "Your ITeams" are one firm too.
+  return (ALIASES[k] || k || String(name || "").toLowerCase()).replace(/ /g, "");
 }

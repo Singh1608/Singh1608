@@ -43,6 +43,11 @@ test("where the job is does not say where the applicant must be", () => {
   ]) assert.equal(limit(s), null, s);
 });
 
+test("a question is not a ban, and the quote keeps the words that matter", () => {
+  assert.equal(limit("Are you currently based in Poland?"), null);
+  assert.match(limit(`${"Modules and collaboration model based on a service agreement ".repeat(5)} open for contractors based in Poland`), /contractors based in Poland/);
+});
+
 test("an offer to relocate reopens the door, a project abroad does not", () => {
   assert.equal(limit("If you are not located in, or able to relocate to Poland, your application cannot be considered."), null);
   assert.equal(limit("Candidates must be based in Poland or willing to relocate."), null);
@@ -90,4 +95,10 @@ test("such a role is excluded even when it was scored APPLY, and says why", () =
   assert.match(scoreRole(job, job.features).excluded, /only takes people already in Poland: "We are looking for Poland based candidate\."/);
   const [r] = buildView([job], new Map([["a", { score: 61, verdict: "APPLY" }]]));
   assert.equal(r.group, "excluded");
+  // Another listing of the same role that leaves the sentence out goes with it;
+  // a different role at the same employer does not.
+  const rest = ["Business Analyst (Banking) (f/m/x)", "Business Analyst (Payments)"].map((title, i) => ({ ...job, id: `b${i}`, title, features: extractFeatures(posting()) }));
+  const groups = Object.fromEntries(buildView([job, ...rest], new Map()).map((x) => [x.id, x.group]));
+  assert.equal(groups.b0, "excluded");
+  assert.notEqual(groups.b1, "excluded");
 });

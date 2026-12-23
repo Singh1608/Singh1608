@@ -54,16 +54,21 @@ const WELCOME = [
 ];
 
 const sentences = (t) => String(t || "").split(/\n+|(?<=[.!?;•])\s+/).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
-const quote = (s) => s.replace(/^[^\p{L}\p{N}]+/u, "").slice(0, 160).trim();
+// At most 160 characters, always including the words that matched.
+const quote = (s, rules) => {
+  const at = Math.min(...rules.map((r) => s.search(r)).filter((i) => i >= 0));
+  const from = s.length > 160 && at > 40 ? s.lastIndexOf(" ", at - 20) + 1 : 0;
+  return (from ? "… " : "") + s.slice(from, from + 160).replace(/^[^\p{L}\p{N}]+/u, "").trim();
+};
 
 export function eligibility(text) {
   const out = { limit: null, permit: null, welcome: null };
   for (const s of sentences(text)) {
-    if (!out.limit && LIMIT.some((r) => r.test(s)) && !(WILL_MOVE.test(s) && !ABROAD.test(s))) out.limit = quote(s);
+    if (!out.limit && LIMIT.some((r) => r.test(s)) && !/\?$/.test(s) && !(WILL_MOVE.test(s) && !ABROAD.test(s))) out.limit = quote(s, LIMIT);
     if (NOT_IMMIGRATION.test(s)) continue;
     const no = PERMIT.some((r) => r.test(s));
-    if (!out.permit && no) out.permit = quote(s);
-    if (!out.welcome && !no && !ABROAD.test(s) && WELCOME.some((r) => r.test(s))) out.welcome = quote(s);
+    if (!out.permit && no) out.permit = quote(s, PERMIT);
+    if (!out.welcome && !no && !ABROAD.test(s) && WELCOME.some((r) => r.test(s))) out.welcome = quote(s, WELCOME);
   }
   return out;
 }

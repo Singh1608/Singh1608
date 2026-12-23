@@ -1,6 +1,6 @@
 # The role pipeline
 
-Every night a scraper reads employers' job boards, keeps the strategy,
+Every night a scraper reads employers' own job sites and six job boards, keeps the strategy,
 transformation and analysis roles in Poland, checks that known roles are still
 open, and saves it all to a database. A page ranks the roles.
 
@@ -14,6 +14,8 @@ bin/pipeline.mjs scrape   --->   Postgres   <--->   api/*  <---  reads the short
 | Where | What |
 |---|---|
 | `src/boards.js` | The employers, and which are read nightly (`core`) or one night in four (`wide`) |
+| `src/jobboards.js` | The job boards that list many employers, and matching a role found in two places |
+| `src/scoring/eligibility.js` | Who a posting will accept: people already in Poland only, work permit, relocation |
 | `src/platforms/readers.js` | One reader per job-board platform |
 | `src/platforms/posting.js` | Is one posting still open, and what does it say |
 | `src/http.js` | Polite requests: spacing per platform, retries, a named reason for each failure |
@@ -30,6 +32,35 @@ bin/pipeline.mjs scrape   --->   Postgres   <--->   api/*  <---  reads the short
 - **Unconfirmed**: none of these. Usually the site refused the request. Never shown as open.
 
 A board that fails, or whose list may be cut short, never counts against a role.
+
+## Who a posting will accept
+
+He would be relocating, so this decides whether applying is worth it.
+
+| The posting says | What happens |
+|---|---|
+| Only people already in Poland ("we are looking for Poland based candidates") | Excluded, with the sentence shown |
+| Written in Polish, or needs Polish or another language he does not speak | Excluded |
+| EU work permit needed, or no visa offered | Kept, with the sentence on the card |
+| The application form asks where you live now | Kept, with the question on the card |
+| Nothing, or that it helps with a visa or relocation | Kept |
+
+"Based in Warsaw" or "remote within Poland" says where the job is, not where the
+applicant must be today, and excludes nothing. The rules were written from about
+1,700 real postings; every sentence in `tests/eligibility.test.mjs` is a real one.
+
+## Job boards
+
+| Board | What is read |
+|---|---|
+| Just Join IT, Rocket Jobs, SOLID.Jobs | Every live job, from the list each publishes for robots |
+| No Fluff Jobs, Himalayas, Michael Page | The matching categories or searches; a partial list |
+
+Not read: Pracuj.pl, theProtocol and eFinancialCareers answer with a bot check,
+LinkedIn and Indeed do not allow it, and EURES had 1 fitting role in 795.
+
+When a role is on a job board and on the employer's own site, only the employer's
+is shown. Otherwise the card links to the employer's form if the board gives it.
 
 ## Workday
 
@@ -52,6 +83,7 @@ not found. Two things to try:
 npm install
 node bin/pipeline.mjs probe --platform workday     # what does each board answer? saves nothing
 node bin/pipeline.mjs probe --candidates           # employers not in use yet
+node bin/pipeline.mjs discover --days 7             # score what is listed now; saves nothing
 export DATABASE_URL=...                            # the rest need the database
 node bin/pipeline.mjs scrape --board citi
 node bin/pipeline.mjs status                       # which boards are failing, and why

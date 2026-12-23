@@ -1,7 +1,7 @@
 // Turning HTML and XML from job boards into plain text.
 
 export const MAX_TEXT = 20_000;
-const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", hellip: "…", ndash: "–", mdash: "—", rsquo: "’", oacute: "ó" };
 
 export function decode(s) {
   return String(s ?? "")

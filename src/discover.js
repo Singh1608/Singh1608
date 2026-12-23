@@ -7,10 +7,10 @@
 import { checkPosting } from "./platforms/posting.js";
 import { jobId } from "./filters.js";
 import { brief } from "./headhunt.js";
-import { jobBoardOf } from "./jobboards.js";
+import { companyKey, jobBoardOf } from "./jobboards.js";
 import { assess } from "./scoring/fit.js";
 import { extractFeatures, scoreRole } from "./scoring/headhunter.js";
-import { hashText, hideDuplicates, readBoards } from "./scrape.js";
+import { hashText, hideDuplicates, normTitle, readBoards } from "./scrape.js";
 import { MIN_AUTO } from "./view.js";
 
 const DAY = 86_400_000;
@@ -54,9 +54,14 @@ export async function discover({ boards, http, log = () => {}, skip = new Set(),
     });
   }));
   roles.sort((a, b) => b.score - a.score || a.company.localeCompare(b.company));
+  // One line per title at an employer, the best-scored one. If any listing of a
+  // role only takes people in Poland, so does the role.
+  const seen = new Set(poland_only.map((r) => `${companyKey(r.company)}|${normTitle(r.title)}`));
+  const unique = roles.filter((r) => { const k = `${companyKey(r.company)}|${normTitle(r.title)}`; return !seen.has(k) && seen.add(k); });
+  counts.duplicates += roles.length - unique.length;
   return {
     generated_at: new Date(now).toISOString(), min, days,
     boards: { read: results.length, ok: ok.length, failed: results.filter((r) => r.outcome !== "ok").map((r) => ({ board: r.key, detail: r.detail })) },
-    counts, roles, poland_only,
+    counts, roles: unique, poland_only,
   };
 }
