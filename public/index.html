@@ -223,6 +223,17 @@
     importOld();
     render(); flush();
   }
+  // The copy of the old page on GitHub kept its own flags. It now forwards here
+  // and hands them over once, in the address.
+  function takeForwarded() {
+    if (!location.hash.startsWith("#flags=")) return;
+    let sent = null;
+    try { sent = JSON.parse(decodeURIComponent(location.hash.slice(7))); } catch { /* not ours */ }
+    history.replaceState(null, "", location.pathname);
+    if (!sent || typeof sent !== "object" || Array.isArray(sent)) return;
+    write(K.oldFlags, { ...(read(K.imported, false) ? {} : read(K.oldFlags, {})), ...sent });
+    write(K.imported, null);
+  }
   // Flags set on the old page lived only on this device. They are taken over
   // once, and never replace something already recorded.
   function importOld() {
@@ -379,6 +390,7 @@
   addEventListener("online", pull);
 
   async function load() {
+    takeForwarded();
     try {
       const res = await fetch("/api/jobs"), d = await res.json();
       if (!res.ok) throw new Error(d.error);

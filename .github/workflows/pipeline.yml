@@ -67,7 +67,7 @@ jobs:
     # No password is stored here. See src/ingest.js.
     permissions: { contents: read, id-token: write }
     env:
-      PIPELINE_URL: https://poland-job-scraper-git-claude-job-scrap-a0fb54-chandrashekhar16.vercel.app
+      PIPELINE_URL: https://poland-job-scraper.vercel.app
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

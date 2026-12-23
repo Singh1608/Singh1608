@@ -4,7 +4,8 @@
 
 import { BOARDS, boardKey } from "./boards.js";
 
-export const LEGACY_URL = "https://poland-job-scraper.vercel.app";
+// The old build's last deployment. The main address now serves this one.
+export const LEGACY_URL = "https://poland-job-scraper-2btm6jrb6-chandrashekhar16.vercel.app";
 const BOARD_BY_NAME = new Map(BOARDS.map((b) => [b.name, boardKey(b)]));
 
 export function convertLegacy(feed, overrides = {}) {
