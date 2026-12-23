@@ -18,9 +18,9 @@
 // his shortlist.
 
 const TIMEOUT_MS = 8000;
-// Some career sites refuse obvious bots with a 403, which would read as
-// "unknown" forever. A browser user agent gets the same page a candidate sees.
-const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+// Says plainly what this is. A site that refuses it is recorded as unknown, and
+// the page then lists the role as not confirmed instead of calling it live.
+const UA = "poland-role-pipeline/2.0 (personal job search; one run a day)";
 const MAX_HTML = 600_000;
 
 async function get(url, { json = false, method = "GET", body } = {}) {
@@ -169,6 +169,10 @@ async function workday(u) {
   rest = rest.replace(/\/apply\/?$/, "").replace(/\/$/, "");
   if (!/\/job\//.test(rest)) return null;
   const r = await get(`https://${u.host}/wday/cxs/${tenant}/${rest}`, { json: true });
+  // A posting that was taken down can also answer 403 with Workday's own error
+  // code S22, and its page then says it doesn't exist. A 403 from the bot
+  // check in front of Workday carries no such code and stays unknown.
+  if (r.status === 403 && r.data?.errorCode === "S22") return closed("workday-api", "Workday no longer shows this posting");
   const verdict = byStatus(r, "workday-api", "Workday no longer has this posting");
   if (verdict) return verdict;
   const info = r.data?.jobPostingInfo;
@@ -189,6 +193,7 @@ async function workday(u) {
 // whole phrase that only appears when the posting is gone. Bare words like
 // "closed" or "expired" occur on open postings too.
 const CLOSED_TEXT = [
+  /page you(?:'|’)?(?: a)?re looking for (?:doesn['’]t|does not|no longer) exists?/i,
   /no longer (?:available|accepting applications|open|active|being accepted|online)/i,
   /(?:job|position|role|vacancy|posting|opening|requisition|offer)\s+(?:has|have)\s+(?:been\s+)?(?:filled|closed|expired|removed|taken down)/i,
   /(?:job|position|role|vacancy|posting|opening|offer)\s+(?:is|was)\s+(?:now\s+)?(?:closed|expired|no longer)/i,
@@ -237,6 +242,8 @@ export function closureNotice(html) {
   return null;
 }
 
+const MIN_PAGE_TEXT = 400;
+
 async function page(url) {
   const r = await get(url);
   if (r.status === 404 || r.status === 410) return closed("page", `link returns HTTP ${r.status}`);
@@ -267,6 +274,9 @@ async function page(url) {
   // The structured description when the page publishes one; the page text
   // otherwise, which carries navigation noise but also the requirements.
   const ld = postings.find((p) => p.description);
+  // A page that fills in with JavaScript answers 200 with an empty shell, for
+  // a job that is gone as much as for one that is open. That proves nothing.
+  if (!ld && visibleText(r.data).trim().length < MIN_PAGE_TEXT) return unknown("page", "the page shows no readable posting");
   return open("page", {
     posted_at: posted,
     text: ld ? plainText(ld.description) : visibleText(r.data).slice(0, MAX_TEXT),
@@ -279,6 +289,8 @@ async function page(url) {
 
 // --- entry point ----------------------------------------------------------------
 
+export const WORKDAY_HOST = /\.myworkday(jobs|site)\.com$/;
+
 export async function verifyPosting(url) {
   let u;
   try { u = new URL(url); } catch { return unknown("none", "not a valid URL"); }
@@ -289,13 +301,15 @@ export async function verifyPosting(url) {
     else if (/^jobs(\.eu)?\.lever\.co$/.test(h)) verdict = await lever(u, h.includes(".eu."));
     else if (h === "jobs.smartrecruiters.com") verdict = await smartrecruiters(u);
     else if (h === "jobs.ashbyhq.com") verdict = await ashby(u);
-    else if (/\.myworkday(jobs|site)\.com$/.test(h)) verdict = await workday(u);
+    else if (WORKDAY_HOST.test(h)) verdict = await workday(u);
   } catch {
     verdict = null;
   }
   // An API that could not answer falls back to reading the page. A definite
   // answer from the API is final.
   if (verdict && verdict.state !== "unknown") return verdict;
+  // Workday's pages are always an empty shell, so only its API can answer.
+  if (WORKDAY_HOST.test(h)) return verdict || unknown("workday-api", "not a link to one posting");
   const fromPage = await page(url);
   if (fromPage.state === "unknown" && verdict) return verdict;
   return fromPage;

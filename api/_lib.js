@@ -29,6 +29,20 @@ export function jobId(company, url) {
   return `${slug}-${hash}`;
 }
 
+// --- age --------------------------------------------------------------------
+
+// His rule: nothing more than 60 days old. Counted from the employer's posting
+// date, or from the day the role was first found when the employer gives none.
+export const MAX_AGE_DAYS = 60;
+export function ageInDays(postedAt, foundAt, now = Date.now()) {
+  for (const stamp of [postedAt, foundAt]) {
+    const t = Date.parse(stamp || "");
+    if (Number.isFinite(t)) return Math.floor((now - t) / 86_400_000);
+  }
+  return null;
+}
+export const tooOld = (days) => days !== null && days > MAX_AGE_DAYS;
+
 // --- filters ----------------------------------------------------------------
 // Ported from config.yaml. Kept in the same shape so the two stay comparable.
 
@@ -547,8 +561,10 @@ export async function checkLive(url) {
       // the URL still answers 200, but not with the job.
       const landed = res.url || url;
       const retired =
-        /\/(jobs|careers|search|embed)\/?$/i.test(new URL(landed).pathname) &&
-        landed !== url;
+        landed !== url &&
+        // Greenhouse sends a removed posting to the board with ?error=true.
+        (/\/(jobs|careers|search|embed)\/?$/i.test(new URL(landed).pathname) ||
+          new URL(landed).searchParams.get("error") === "true");
       return {
         status: res.status,
         live: res.ok && !retired,

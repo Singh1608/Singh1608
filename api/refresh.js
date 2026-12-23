@@ -11,7 +11,8 @@
 // from a healthy one. The previous incarnation of this pipeline failed silently
 // for four days for exactly that reason.
 
-import { checkAllLive, fetchAll, jobId, keep, readFeed, writeFeed, writeRunLog } from "./_lib.js";
+import { MAX_AGE_DAYS, ageInDays, checkAllLive, fetchAll, jobId, keep, readFeed, tooOld, writeFeed, writeRunLog } from "./_lib.js";
+import { WORKDAY_HOST } from "./_verify.js";
 import { assess, explain } from "./_fit.js";
 import { keyMatches } from "./overrides.js";
 import { SEED } from "./_seed.js";
@@ -125,11 +126,18 @@ export default async function handler(req, res) {
       if (already) {
         already.last_seen = today;
         already.live = true;
+        already.on_board_at = startedAt;
+        delete already.off_board_at;
         // Backfill the employer's posting date. Without this, entries stored
         // before dates were captured fall back to found_at — when WE first saw
         // the role — and every one of them reads as posted "this week", which
         // makes the age grouping worse than useless: confidently wrong.
         if (!already.posted_at && raw.posted_at) already.posted_at = raw.posted_at;
+        continue;
+      }
+
+      if (tooOld(ageInDays(raw.posted_at, null))) {
+        rejected.push({ company: raw.company, title: raw.title, why: `posted more than ${MAX_AGE_DAYS} days ago` });
         continue;
       }
 
@@ -159,6 +167,7 @@ export default async function handler(req, res) {
         found_at: today,
         posted_at: raw.posted_at || null,
         last_seen: today,
+        on_board_at: startedAt,
         live: true,
       };
       byId.set(id, job);
@@ -188,8 +197,11 @@ export default async function handler(req, res) {
   for (const job of byId.values()) {
     if (seenNow.has(job.id)) continue;
     if (!answered.has(job.company)) continue; // board silent; verdict unknown
-    if (job.live !== false) {
-      job.live = false;
+    // Recorded on its own, and not as live = false: the link check below sees
+    // a 200 from a page that has lost its job and used to set it live again.
+    // The page treats the role as not confirmed until a check proves it open.
+    if (!job.off_board_at) {
+      job.off_board_at = startedAt;
       job.last_seen = job.last_seen ?? job.found_at ?? null;
       wentStale++;
     }
@@ -202,7 +214,10 @@ export default async function handler(req, res) {
   // This is the one check that cannot be done from the development sandbox,
   // whose proxy refuses employer sites outright. It runs here because here the
   // network is real.
-  const urls = [...byId.values()].map((j) => j.url);
+  // Workday pages answer 200 whether or not the job exists, so asking them says
+  // nothing and only adds to the requests Workday is already refusing.
+  const isWorkday = (url) => { try { return WORKDAY_HOST.test(new URL(url).hostname); } catch { return false; } };
+  const urls = [...byId.values()].map((j) => j.url).filter((u) => !isWorkday(u));
   const checked = await checkAllLive(urls, { concurrency: 8, budgetMs: 20000 });
   let confirmedDead = 0;
   let confirmedLive = 0;
@@ -213,7 +228,11 @@ export default async function handler(req, res) {
     job.http_status = result.status;
     job.checked_at = today;
     if (result.redirected_to) job.redirected_to = result.redirected_to;
-    if (result.live === true) { job.live = true; job.last_seen = today; confirmedLive++; }
+    if (result.live === true) {
+      job.live = true;
+      if (!job.off_board_at) job.last_seen = today;
+      confirmedLive++;
+    }
     else if (result.live === false) { job.live = false; confirmedDead++; }
     else uncheckable++; // network error: not evidence either way
   }

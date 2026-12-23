@@ -93,6 +93,11 @@ console.log(`4. second run adds 0  -> added=${r2.added.length} ${r2.added.length
 console.log(`5. flag survived      -> status="${flag}" ${flag === "applying" ? "PASS" : "FAIL"}`);
 console.log(`6. count stable       -> ${r2.after} ${r2.after === 11 ? "PASS" : "FAIL"}`);
 
+const listed = feed().jobs.find((j) => j.url.endsWith("/capco/jobs/999999"));
+console.log(`6a. on the board      -> ${listed?.on_board_at && !listed.off_board_at ? "PASS" : "FAIL"}`);
+const dropped = feed().jobs.find((j) => j.company === "Capco" && j !== listed);
+console.log(`6b. off the board     -> ${dropped?.off_board_at && !dropped.on_board_at ? "PASS" : "FAIL"}`);
+
 // 7. a failing blob write must not report success
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url);

@@ -13,8 +13,8 @@
 // only on definite evidence (see _verify.js), and re-checking a closed posting
 // every day would spend the time budget on roles that cannot come back.
 
-import { readBlob, readFeed, writeBlob } from "./_lib.js";
-import { verifyAll } from "./_verify.js";
+import { ageInDays, readBlob, readFeed, tooOld, writeBlob } from "./_lib.js";
+import { WORKDAY_HOST, verifyAll } from "./_verify.js";
 import { extractFeatures } from "./_headhunter.js";
 import { keyMatches } from "./overrides.js";
 
@@ -42,9 +42,24 @@ export function readVerify() {
 // Roles that are, or could become, shortlisted: open, not gated out, and not
 // already found closed. Capped roles are included on purpose. They move up
 // when a better role at the same employer closes, so they need to be known
-// good before that happens.
+// good before that happens. Roles past the 60-day limit are on no list, so the
+// time goes to the ones that are.
 export function candidates(jobs, results) {
-  return jobs.filter((j) => j.url && j.live !== false && !j.gated_out && results[j.id]?.state !== "closed");
+  return jobs.filter((j) => j.url && j.live !== false && !j.gated_out && results[j.id]?.state !== "closed" &&
+    !tooOld(ageInDays(results[j.id]?.posted_at || j.posted_at, j.found_at)));
+}
+
+// When the stored check last proved the role open, or null. Checks written
+// before confirmed_at existed called an empty page "open", so those count only
+// when a platform's API answered or the page really showed a posting.
+export function provenOpenAt(check, url) {
+  if (!check) return null;
+  if ("confirmed_at" in check) return check.confirmed_at;
+  if (check.state !== "open") return null;
+  if (check.method !== "page") return check.checked_at || null;
+  let host = "";
+  try { host = new URL(url).hostname; } catch { return null; }
+  return check.features?.has_text && !WORKDAY_HOST.test(host) ? check.checked_at || null : null;
 }
 
 // Never-checked first, then the longest unchecked, then best fit. If the
@@ -83,6 +98,9 @@ export default async function handler(req, res) {
       method: v.method,
       reason: v.reason || null,
       checked_at: startedAt,
+      // When a check last proved the role open. An unknown result keeps the
+      // earlier date, and api/jobs.js stops trusting it after a few days.
+      confirmed_at: v.state === "open" ? startedAt : provenOpenAt(prev, job.url),
       // Keep the last good posting date if this check did not find one.
       posted_at: v.posted_at || prev.posted_at || null,
       // What the Head Hunter score reads from the posting (api/_headhunter.js).

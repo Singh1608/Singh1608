@@ -22,7 +22,7 @@ globalThis.fetch = async (url, opts = {}) => {
   return typeof r === "function" ? r(opts) : r;
 };
 
-const OPEN_PAGE = "<html><body><h1>Business Analyst</h1><p>Apply now. Applications close on 30 September.</p></body></html>";
+const OPEN_PAGE = "<html><body><h1>Business Analyst</h1><p>Apply now. Applications close on 30 September.</p><p>" + "You will map processes and write requirements. ".repeat(12) + "</p></body></html>";
 
 // --- platform APIs ------------------------------------------------------------
 routes = {
@@ -100,6 +100,22 @@ v = await verifyPosting("https://job-boards.greenhouse.io/capco/jobs/500");
 check("API error falls back to the page (open)", v.state === "open" && v.method === "page", JSON.stringify(v));
 check("closureNotice finds nothing on a normal posting", closureNotice(OPEN_PAGE) === null);
 
+// --- an answer that proves nothing -------------------------------------------------
+v = await pageCase(html(200, "<title>Workable</title><div id=app></div>", P));
+check("empty JavaScript shell -> unknown, never open", v.state === "unknown", JSON.stringify(v));
+v = await pageCase(html(200, "<p>The page you are looking for doesn't exist.</p>", P));
+check("'The page you are looking for doesn't exist' -> closed", v.state === "closed", JSON.stringify(v));
+const CXS = "https://accenture.wd103.myworkdayjobs.com/wday/cxs/accenture/AccentureCareers/job/Warsaw/Strategy-Analyst_R001";
+routes = { [CXS]: html(429, "Just a moment...", CXS), [WD]: html(200, OPEN_PAGE, WD) };
+v = await verifyPosting(WD);
+check("Workday bot check -> unknown, and its page is not believed", v.state === "unknown", JSON.stringify(v));
+routes = { [CXS]: json(403, { errorCode: "S22", httpStatus: 403 }) };
+v = await verifyPosting(WD);
+check("Workday 403 with its own code S22 -> closed", v.state === "closed", JSON.stringify(v));
+routes = { [CXS]: html(403, "blocked", CXS) };
+v = await verifyPosting(WD);
+check("Workday 403 from the bot check -> unknown", v.state === "unknown", JSON.stringify(v));
+
 // --- the scheduled run -------------------------------------------------------------
 const { default: verifyHandler } = await import("../api/verify.js");
 const { default: jobsHandler } = await import("../api/jobs.js");
@@ -172,7 +188,8 @@ r = await call(jobsHandler, { headers: {} });
 const byId = Object.fromEntries(r.body.jobs.map((j) => [j.id, j]));
 check("closed role is off the shortlist with its reason", byId["gh-gone"].actionable === false && /Greenhouse/.test(byId["gh-gone"].closed.reason));
 check("refresh-dead role is closed too, with a readable reason", byId.dead.closed?.reason === "link returns HTTP 404" && !byId.dead.actionable);
-check("unknown result leaves the role on the shortlist", byId.flaky.actionable === true && byId.flaky.closed === null);
+check("a role never proved open is not confirmed, and not closed", byId.flaky.actionable === false && !!byId.flaky.unconfirmed && byId.flaky.closed === null);
+check("a role the check read is confirmed", byId["gh-open"].unconfirmed === null && byId["gh-open"].actionable === true);
 check("Workday start date 45 days ago -> old posting, still shortlisted", byId["wd-old"].old_posting === true && byId["wd-old"].actionable === true && byId["wd-old"].age_days === 45, JSON.stringify(byId["wd-old"]));
 check("recent posting is not old", byId["gh-open"].old_posting === false);
 check("feed reports closed_count and last_verified", r.body.closed_count === 2 && r.body.last_verified?.checked === 3, JSON.stringify({ c: r.body.closed_count, v: r.body.last_verified }));
@@ -181,6 +198,38 @@ check("feed reports closed_count and last_verified", r.body.closed_count === 2 &
 blobs["pipeline/jobs.json"].jobs.push({ id: "nodate", company: "Z", title: "Consultant", url: "https://x.test/n", tier: 3, fit_score: 2, status: "new", live: true, found_at: days(60).slice(0, 10) });
 r = await call(jobsHandler, { headers: {} });
 check("found_at 60 days ago but no posting date -> not flagged old", r.body.jobs.find((j) => j.id === "nodate").old_posting === false);
+
+
+// --- the 60-day limit, and what counts as proof --------------------------------------
+const view = async (extra, check) => {
+  blobs["pipeline/jobs.json"].jobs = [{ id: "t", company: "Z", title: "Strategy Consultant", url: "https://x.test/t", tier: 1, fit_score: 7, status: "new", live: true, found_at: days(1).slice(0, 10), on_board_at: days(0), ...extra }];
+  blobs["pipeline/verify.json"].results = check ? { t: check } : {};
+  return (await call(jobsHandler, { headers: {} })).body.jobs[0];
+};
+let j = await view({ posted_at: days(60) });
+check("posted 60 days ago -> still listed", !j.too_old && j.actionable, JSON.stringify(j));
+j = await view({ posted_at: days(61.5) });
+check("posted 61 days ago -> off every list, even if open", j.too_old && !j.actionable);
+j = await view({ found_at: days(70) });
+check("no posting date, found 70 days ago -> off every list", j.too_old && !j.actionable);
+j = await view({ posted_at: days(5) }, { state: "open", method: "greenhouse-api", checked_at: days(0), confirmed_at: days(0), posted_at: days(90) });
+check("the platform's own date beats the board's", j.too_old);
+j = await view({ on_board_at: undefined });
+check("a link that merely answers is no proof", !!j.unconfirmed && !j.actionable);
+j = await view({ on_board_at: days(4) });
+check("proof runs out after 3 days", !!j.unconfirmed);
+j = await view({ on_board_at: days(1), off_board_at: days(0) });
+check("dropped by the board after it was last listed -> not confirmed", /job board/.test(j.unconfirmed));
+j = await view({ on_board_at: undefined, off_board_at: days(0.1) }, { state: "open", method: "smartrecruiters-api", checked_at: days(0), confirmed_at: days(0) });
+check("a check that read the posting outweighs a cut-off board list", j.unconfirmed === null && j.actionable);
+j = await view({ on_board_at: undefined }, { state: "open", method: "page", checked_at: days(0), features: { has_text: false } });
+check("an old 'open' from an empty page is not proof", !!j.unconfirmed);
+j = await view({ on_board_at: undefined }, { state: "unknown", method: "workday-api", checked_at: days(0), confirmed_at: days(1) });
+check("one missed night keeps yesterday's proof", j.unconfirmed === null);
+blobs["pipeline/headhunt.json"] = { results: { t: { score: 0, verdict: "CLOSED", scored_at: days(0) } } };
+j = await view({});
+check("closed by the morning head-hunt -> closed on the page", !!j.closed && !j.actionable);
+delete blobs["pipeline/headhunt.json"];
 
 console.log(failed ? `\n${failed} of ${n} FAILED` : `\nall ${n} passed`);
 process.exitCode = failed ? 1 : 0;

@@ -5,6 +5,7 @@ const cases = {
   "https://job-boards.greenhouse.io/capco/jobs/111": { ok: true, status: 200, url: "https://job-boards.greenhouse.io/capco/jobs/111" },
   "https://job-boards.greenhouse.io/capco/jobs/404": { ok: false, status: 404, url: "https://job-boards.greenhouse.io/capco/jobs/404" },
   "https://job-boards.greenhouse.io/capco/jobs/302": { ok: true, status: 200, url: "https://job-boards.greenhouse.io/capco/jobs" },
+  "https://job-boards.greenhouse.io/capco/jobs/303": { ok: true, status: 200, url: "https://job-boards.greenhouse.io/capco?error=true" },
   "https://timeout.test/x": "THROW",
   "https://headless.test/x": { ok: false, status: 405 },
 };
@@ -20,6 +21,7 @@ const expect = [
   ["https://job-boards.greenhouse.io/capco/jobs/111", true,  "open posting"],
   ["https://job-boards.greenhouse.io/capco/jobs/404", false, "404 = gone"],
   ["https://job-boards.greenhouse.io/capco/jobs/302", false, "redirected to board root = retired"],
+  ["https://job-boards.greenhouse.io/capco/jobs/303", false, "redirected to the board with an error = retired"],
   ["https://timeout.test/x",                          null,  "timeout = UNKNOWN, not dead"],
   ["https://headless.test/x",                         true,  "HEAD 405 falls through to GET"],
 ];

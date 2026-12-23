@@ -3,11 +3,11 @@
 // Kept separate from refresh.js so the page never depends on a sweep running,
 // and so a failing board can never make the page go blank.
 
-import { readBlob, readFeed } from "./_lib.js";
+import { MAX_AGE_DAYS, ageInDays, readBlob, readFeed, tooOld } from "./_lib.js";
 import { categorize } from "./_category.js";
 import { scoreRole } from "./_headhunter.js";
 import { atsMatch } from "./_ats.js";
-import { readVerify } from "./verify.js";
+import { provenOpenAt, readVerify } from "./verify.js";
 import { SEED } from "./_seed.js";
 
 // How old a posting is, in the terms that matter when deciding whether it is
@@ -24,6 +24,23 @@ function bucketOf(days) {
 // A role still open but first posted this long ago is flagged on the page. It
 // stays on the shortlist, because old is not the same as closed.
 const OLD_AFTER_DAYS = 30;
+
+// How long proof that a role is open holds. Checks run daily, so this allows for
+// a couple of nights when a site does not answer.
+const PROOF_DAYS = 3;
+
+// Null when something in the last few days proved the role open: the employer's
+// own board listed it, or the daily check read the posting. Otherwise the
+// reason it cannot be called open. "We could not check" used to count as live,
+// which is how dead links stayed on the page.
+export function notConfirmed(job, check, now = Date.now()) {
+  const time = (s) => Date.parse(s || "") || 0;
+  const proof = Math.max(time(job.on_board_at), time(provenOpenAt(check, job.url)));
+  if (time(job.off_board_at) > proof) return "no longer on the employer's job board";
+  if (proof && now - proof <= PROOF_DAYS * 86_400_000) return null;
+  if (check?.method === "workday-api") return "Workday blocks automatic checks";
+  return "the employer's site did not let us check it";
+}
 
 // Why the refresh marked a role dead, in words, for the page's Closed tag.
 function refreshReason(j) {
@@ -65,15 +82,18 @@ export async function feedView() {
     // The daily check reads the posting date from the platform itself, which
     // beats the refresh's copy (Workday only gives "Posted 30+ Days Ago").
     const posted = check?.posted_at || j.posted_at || null;
-    const stamp = posted || j.found_at || null;
-    const days = stamp ? Math.floor((now - Date.parse(stamp)) / 86_400_000) : null;
+    const days = ageInDays(posted, j.found_at, now);
+    const old = tooOld(days);
     // Closed on either count: the daily check found a closure notice, or the
     // refresh found the link dead. Both are kept, never deleted.
     const closed = check?.state === "closed"
       ? { reason: check.reason, since: (check.closed_at || check.checked_at || "").slice(0, 10), by: "daily check" }
       : j.live === false
         ? { reason: refreshReason(j), since: j.checked_at || j.last_seen || null, by: "refresh" }
-        : null;
+        : deep[j.id]?.verdict === "CLOSED"
+          ? { reason: "found closed by the morning head-hunt", since: (deep[j.id].scored_at || "").slice(0, 10) || null, by: "head-hunt" }
+          : null;
+    const unconfirmed = closed ? null : notConfirmed(j, check, now);
     // Head Hunter score out of 100. Scored from the posting text the daily
     // check stored, or from the title alone until the first check has run.
     const hh = scoreRole(j, check?.features || null);
@@ -101,7 +121,11 @@ export async function feedView() {
       // page, from api/overrides.js.
       category: categorize(j.title),
       // A single field the page can trust: worth showing, or not.
-      actionable: !closed && !j.gated_out && !hh.excluded,
+      actionable: !closed && !j.gated_out && !hh.excluded && !old && !unconfirmed,
+      // Over the 60-day limit: on no list unless he has marked it himself.
+      too_old: old,
+      // Why nobody can say the role is still open, or null when it is.
+      unconfirmed,
     };
   });
 
@@ -148,6 +172,9 @@ export async function feedView() {
     actionable_count: jobs.filter((j) => j.actionable).length,
     closed_count: jobs.filter((j) => j.closed).length,
     old_after_days: OLD_AFTER_DAYS,
+    max_age_days: MAX_AGE_DAYS,
+    too_old_count: jobs.filter((j) => j.too_old).length,
+    unconfirmed_count: jobs.filter((j) => j.unconfirmed && !j.too_old && !j.gated_out && !j.excluded).length,
     last_verified: verify?.last_run
       ? { at: verify.last_run.finished_at, checked: verify.last_run.checked, newly_closed: verify.last_run.newly_closed.length }
       : null,

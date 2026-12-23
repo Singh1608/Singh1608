@@ -73,7 +73,10 @@ async function shortlist(query) {
 
   const view = await feedView();
   const stored = (await readBlob(HEADHUNT_PATH))?.results || {};
-  const picked = view.jobs.filter((j) => (j.actionable && j.score >= min) || ids.has(j.id));
+  // Roles nobody could confirm stay in: this run reads each posting and reports
+  // its state. Roles over the age limit never do, not even when asked for.
+  const inPlay = (j) => j.actionable || (j.unconfirmed && !j.gated_out && !j.excluded);
+  const picked = view.jobs.filter((j) => !j.too_old && ((inPlay(j) && j.score >= min) || ids.has(j.id)));
   const known = new Set(view.jobs.map((j) => j.url));
   const extras = urls.filter((u) => !known.has(u)).map((u) => ({
     id: extraId(u), company: null, title: null, url: u, location: null,
@@ -105,6 +108,7 @@ async function shortlist(query) {
         found_at: r.found_at || null,
         state: v ? v.state : "not reached",
         state_reason: v?.reason || null,
+        unconfirmed: r.unconfirmed || null,
         text: short ? brief(text) : text,
         text_hash,
         deep,

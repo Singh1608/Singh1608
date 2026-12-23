@@ -6,7 +6,7 @@ const mk = (company, i, score, age) => ({
   url: `https://job-boards.greenhouse.io/${company}/jobs/${1000 + i}`,
   fit_score: score, tier: 2, status: "new",
   posted_at: new Date(Date.now() - age * 86400000).toISOString(),
-  live: true,
+  live: true, on_board_at: new Date().toISOString(),
 });
 
 // Capco: 8 roles with ascending fit, deliberately worst-first in the array.
