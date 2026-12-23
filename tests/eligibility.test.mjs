@@ -20,6 +20,11 @@ test("only takes people already in Poland", () => {
     "Location: Fully remote - you must be based in Poland",
     "Note: This position is fully remote and open to candidates based anywhere in Poland.",
     "Citizenship of an EU country and residence in Poland.",
+    "Candidates must be citizens of an EU member state and reside in Poland.",
+    "One of our clients, a Florida-based private equity firm specialising in the mid-market, asked us to help them find strong Poland-based Business Analysts.",
+    "Location: Baltic States and Poland Citizen (remote)",
+    "The positions are remote and suitable for candidates based in Lithuania, Latvia, Estonia, or Poland with EU nationality .",
+    "This position is opened to candidates across Poland (home-based position).",
     "Miejsce zamieszkania - Warszawa/województwo Mazowieckie",
   ]) assert.ok(limit(s), s);
 });
@@ -40,6 +45,10 @@ test("where the job is does not say where the applicant must be", () => {
     "The client is based in the US.",
     "Most of our clients are based in the US, so work in the afternoon may sometimes be required.",
     "Work remotely from Poland.",
+    "📍 Location: remote from Poland",
+    "This full-time and permanent position is based in Poland (remote) and offers regional coverage, allowing you to make a significant impact.",
+    "The Krakow-based team is part of a small IT department of around 70 people located in London, India and Poland.",
+    "You will work in an international team based across Sweden, Finland, Estonia and Poland, ensuring regulatory compliance.",
   ]) assert.equal(limit(s), null, s);
 });
 
@@ -51,6 +60,7 @@ test("a question is not a ban, and the quote keeps the words that matter", () =>
 test("an offer to relocate reopens the door, a project abroad does not", () => {
   assert.equal(limit("If you are not located in, or able to relocate to Poland, your application cannot be considered."), null);
   assert.equal(limit("Candidates must be based in Poland or willing to relocate."), null);
+  assert.equal(limit("We are open to candidates based anywhere within the UK, Poland, Spain, and Romania. Please note that if you are not located in, or able to relocate (without sponsorship) to these countries, we cannot consider you."), null);
   assert.ok(limit("We are looking for candidates based in Poland and willing to relocate to Qatar for the project."));
   assert.equal(limit("*We are looking for candidates willing to relocate to the Middle East - Qatar for the duration of the project."), null);
 });
@@ -62,6 +72,11 @@ test("work permits and visas", () => {
     "we do not offer visa for this position.",
     "Only candidates with an existing legal right to work in Europe will be considered for this role.",
     "Legally authorized to work in Europe, remote full-time role",
+    "Indero only accepts applicants who can legally work in Poland.",
+    "Qualified candidates must be legally authorized to be employed in Poland or Hungary.",
+    "You must have legal working rights in the country of your residence within the European region.",
+    "This is a remote role open to candidates based in Europe.",
+    "EU Work Permit",
   ]) assert.ok(permit(s), s);
   for (const s of [
     "Knowledge of Visa and Mastercard rules and requirements.",

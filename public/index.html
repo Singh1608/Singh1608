@@ -258,7 +258,7 @@
         <p class="meta">${esc(j.company)} · ${esc(j.place)} · ${age}${j.via ? ` · via ${esc(j.via)}` : ""}</p>
         ${trustLine(j)}
         ${j.excluded ? `<p class="gap"><b>Excluded:</b> ${esc(j.excluded)}</p>` : j.gap ? `<p class="gap"><b>Main gap:</b> ${esc(j.gap)}</p>` : ""}
-        ${j.permit ? `<p class="gap"><b>Work permit:</b> ${esc(j.permit)}</p>` : ""}
+        ${j.permit ? `<p class="gap"><b>Who can apply:</b> ${esc(j.permit)}</p>` : ""}
         ${j.asks_location && !j.excluded ? `<p class="gap"><b>The form asks:</b> ${esc(j.asks_location)}</p>` : ""}
         ${j.welcome && !j.permit ? `<p class="gap"><b>Relocation:</b> ${esc(j.welcome)}</p>` : ""}
         ${j.stale_score ? '<p class="gap">The posting changed after it was read. It will be read again.</p>' : ""}
