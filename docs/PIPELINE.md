@@ -31,6 +31,19 @@ bin/pipeline.mjs scrape   --->   Postgres   <--->   api/*  <---  reads the short
 
 A board that fails, or whose list may be cut short, never counts against a role.
 
+## Workday
+
+Most Workday employers' sites sit behind Cloudflare, which answers HTTP 429 to
+this scraper from GitHub's servers whatever the pace: on 23 December 2026, 49
+of 54 refused three requests each, minutes apart. The scraper does not disguise
+itself, so roles at those employers stay **unconfirmed** and new ones there are
+not found. Two things to try:
+
+- `node bin/pipeline.mjs scrape --platform workday` from a home computer, with
+  `DATABASE_URL` set. Not tested yet. `probe --platform workday` shows first
+  whether it helps, and saves nothing.
+- The employers' own job alerts by email.
+
 ## Command line
 
 `node bin/pipeline.mjs --help` lists everything. The common ones:
