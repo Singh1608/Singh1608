@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Poland roles</title>
+<style>body { font: 16px/1.5 system-ui, sans-serif; margin: 15vh auto; max-width: 32rem; padding: 0 1rem; }</style>
+</head>
+<body>
+<p>The list has moved to <a id="go" href="https://poland-job-scraper.vercel.app/">poland-job-scraper.vercel.app</a>.</p>
+<script>
+  // Flags set on this copy live only in this browser: hand them over once.
+  var to = "https://poland-job-scraper.vercel.app/", sent = "pipeline.moved.v1";
+  try {
+    var flags = localStorage.getItem("pipeline.flags.v1");
+    if (flags && flags !== "{}" && !localStorage.getItem(sent)) { to += "#flags=" + encodeURIComponent(flags); localStorage.setItem(sent, "1"); }
+  } catch (e) { /* storage blocked */ }
+  document.getElementById("go").href = to;
+  location.replace(to);
+</script>
+</body>
+</html>
