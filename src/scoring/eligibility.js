@@ -100,17 +100,18 @@ export function formQuestions(labels = []) {
 }
 
 // How the job is contracted. Freelance ("B2B") means invoicing as a business, so
-// there is no employer to sponsor a visa. The text wins over the job board's own
-// field, which often ticks both boxes. Returns "employment", "freelance",
-// "either" or null when nothing says.
+// there is no employer to sponsor a visa. The label on the listing wins ("B2B",
+// "UoP, B2B", "Permanent"), then the text. The hidden employmentType comes last:
+// FULL_TIME there means hours, not an employment contract, so it settles nothing.
+// Returns "employment", "freelance", "either" or null when nothing says.
 const FREELANCE = /\bb2b\s+(?:contracts?|cooperation|agreement|basis|only|net|vat)\b|\b(?:on|via|contract type:?|contract:|cooperation:?)\s+(?:an?\s+)?b2b\b|\(b2b\b|\/\s*b2b\b|\bvat[,)]?\s*\(?b2b\b|\bbased on a b2b\b|\bfreelance contract\b/i;
 const EMPLOYED = /\bcontract of employment\b|\bemployment contract\b|\bumow[aęy] o prac[eęy]\b|\buop\b|\bpermanent (?:contract|position|role|employment)\b/i;
-export function contractOf(text, types = null) {
-  const t = String(text || ""), f = FREELANCE.test(t), e = EMPLOYED.test(t);
-  if (f || e) return f && e ? "either" : f ? "freelance" : "employment";
-  const listed = [types].flat().filter(Boolean).map((x) => String(x).toUpperCase());
-  const c = listed.includes("CONTRACTOR"), full = listed.includes("FULL_TIME");
-  return c && full ? "either" : c ? "freelance" : full ? "employment" : null;
+const kind = (f, e) => (f && e ? "either" : f ? "freelance" : e ? "employment" : null);
+export function contractOf(text, listed = null) {
+  const all = [listed].flat().filter(Boolean).join(",").toLowerCase(), t = String(text || "");
+  return kind(/\bb2b\b/.test(all), /\buop\b|permanent|umowa o prac/.test(all))
+    || kind(FREELANCE.test(t), EMPLOYED.test(t))
+    || (/contractor/.test(all) ? (/full_time/.test(all) ? "either" : "freelance") : null);
 }
 
 // A posting written in Polish is for people who read Polish, whether or not it

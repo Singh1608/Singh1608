@@ -67,6 +67,13 @@ export function applyLink(html) {
   return jobBoardOf(url) ? null : url;
 }
 
+// The contract label printed on a Just Join IT or Rocket Jobs listing. Similar
+// jobs further down print theirs in a span, so only the listing's own div counts.
+export function contractLabel(html) {
+  const m = String(html).match(/>((?:(?:B2B|UoP|Umowa o pracę|Permanent)(?:, )?)+)<\/div>/);
+  return m ? m[1] : null;
+}
+
 function fromPosting(p, url, html) {
   const places = [p.jobLocation].flat().filter(Boolean).map((l) => l.address || {});
   const inPoland = places.some((a) => /^(pl|poland|polska)$/i.test(String(a.addressCountry?.name || a.addressCountry || "")));
@@ -74,7 +81,7 @@ function fromPosting(p, url, html) {
     title: oneLine(p.title), company: oneLine(p.hiringOrganization?.name), url,
     location: joinLoc(places.map((a) => a.addressLocality), inPoland ? "Poland" : places.map((a) => a.addressCountry?.name || a.addressCountry)),
     description: plainText(p.description), posted_at: isoDate(p.datePosted),
-    meta: { apply_url: applyLink(html), mode: /telecommute/i.test(String(p.jobLocationType)) ? "remote" : null, salary: !!p.baseSalary, employment: p.employmentType || null },
+    meta: { apply_url: applyLink(html), mode: /telecommute/i.test(String(p.jobLocationType)) ? "remote" : null, salary: !!p.baseSalary, employment: contractLabel(html) || p.employmentType || null },
   };
 }
 
@@ -129,6 +136,8 @@ async function nofluff({ host }, http, { known = new Set(), maxNew = MAX_NEW } =
     const job = fromPosting(p, url, html);
     // The structured description leaves out the requirements, which the page shows.
     const seen = plainText((html.match(/<common-posting-content-wrapper[\s\S]*?<\/common-posting-content-wrapper>/) || html.match(/<main[\s\S]*?<\/main>/) || [""])[0]);
+    // No Fluff Jobs marks B2B offers CONTRACTOR, and only employment contracts FULL_TIME.
+    if (p.employmentType === "FULL_TIME") job.meta.employment = "Permanent";
     return { ...job, description: seen.length > job.description.length ? seen : job.description };
   });
   return { jobs, urls: [...urls], complete: false };

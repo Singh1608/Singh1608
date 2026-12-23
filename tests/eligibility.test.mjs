@@ -127,5 +127,9 @@ test("freelance or employed", () => {
   assert.equal(contractOf("Experience in B2B SaaS and B2B e-commerce environments. Support B2B sales activities."), null);
   assert.equal(contractOf("Contract of employment or B2B contract"), "either");
   assert.equal(contractOf("", ["CONTRACTOR"]), "freelance");
-  assert.equal(contractOf("", "FULL_TIME"), "employment");
+  assert.equal(contractOf("", ["FULL_TIME"]), null, "full-time is hours, not a contract");
+  assert.equal(contractOf("", ["FULL_TIME", "CONTRACTOR"]), "either");
+  assert.equal(contractOf("", "UoP, B2B"), "either");
+  assert.equal(contractOf("", "B2B"), "freelance");
+  assert.equal(contractOf("", "Permanent"), "employment");
 });

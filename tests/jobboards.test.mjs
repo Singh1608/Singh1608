@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyLink, companyKey, JOB_BOARD_READERS, JOB_BOARDS, jobBoardOf, pickOnePerRole, roleKey } from "../src/jobboards.js";
+import { applyLink, companyKey, contractLabel, JOB_BOARD_READERS, JOB_BOARDS, jobBoardOf, pickOnePerRole, roleKey } from "../src/jobboards.js";
 import { discover } from "../src/discover.js";
 import { classifyLink } from "../src/scoring/fit.js";
 import { hideDuplicates, scrape } from "../src/scrape.js";
@@ -95,4 +95,11 @@ test("discover: the rules and score without a database", async () => {
   const later = await discover({ boards: [JJ], http, now: at + 9 * 86_400_000, days: 1, min: 0 });
   assert.equal(later.roles.length, 0);
   assert.equal(later.counts.older, 2);
+});
+
+test("the contract label comes from the listing, not from similar jobs", () => {
+  const similar = '<span class="oc-contract-full">B2B</span>';
+  assert.equal(contractLabel(`<div class="x">UoP, B2B</div>${similar}`), "UoP, B2B");
+  assert.equal(contractLabel(`<div class="x">Permanent</div>${similar}`), "Permanent");
+  assert.equal(contractLabel(`<div class="x">Any</div>${similar}`), null);
 });
