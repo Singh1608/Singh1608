@@ -107,3 +107,18 @@ test("filters: Polish classes in the body no longer drop a role", () => {
   assert.ok(!keep({ ...job, title: "Business Analyst with German" }));
   assert.ok(!keep({ ...job, location: "Berlin" }));
 });
+
+test("Oracle and Phenom sites that return short pages are still read to the end", async () => {
+  const many = (from, make) => Array.from({ length: Math.max(0, Math.min(25, 60 - from)) }, (_, i) => make(from + i));
+  const { http } = fakeNet({
+    "https://b.oraclecloud.com/*": (url) => {
+      const from = Number(decodeURIComponent(url).match(/offset=(\d+)/)[1]);
+      return { body: { items: [{ TotalJobsCount: 60, requisitionList: many(from, (i) => ({ Id: i, Title: "BA", PrimaryLocation: "Wroclaw, Poland" })) }] } };
+    },
+    "https://p.com/widgets": (_, init) => ({ body: { refineSearch: { totalHits: 60, data: { jobs: many(JSON.parse(init.body).from, (i) => ({ jobId: i, title: "BA", city: "Warsaw" })) } } } }),
+  });
+  for (const r of [await READERS.oracle({ name: "BNY", host: "b.oraclecloud.com", site: "BNY" }, http), await READERS.phenom({ name: "P", host: "p.com" }, http)]) {
+    assert.equal(r.jobs.length, 60);
+    assert.equal(r.complete, true);
+  }
+});

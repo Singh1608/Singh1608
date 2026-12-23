@@ -273,7 +273,8 @@ async function pinpoint({ name, slug }, http) {
 async function oracle({ name, host, site }, http) {
   const jobs = [];
   let total = 0;
-  for (let offset = 0; offset < 600; offset += 100) {
+  for (let page = 0; page < 12; page++) {
+    const offset = jobs.length; // some sites return fewer than the 100 asked for
     const finder = `findReqs;siteNumber=${site},limit=100,offset=${offset},sortBy=POSTING_DATES_DESC,keyword=Poland`;
     const url = `https://${host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=${encodeURIComponent(finder)}`;
     const d = await http.json(url);
@@ -287,7 +288,7 @@ async function oracle({ name, host, site }, http) {
         description: oneLine(j.ShortDescriptionStr), posted_at: isoDate(j.PostedDate),
       });
     }
-    if (list.length < 100) return { jobs, complete: true };
+    if (!list.length || jobs.length >= total) break;
   }
   return { jobs, complete: jobs.length >= total };
 }
@@ -295,7 +296,8 @@ async function oracle({ name, host, site }, http) {
 async function phenom({ name, host, base, lang = "en_global", site = "global" }, http) {
   const jobs = [];
   let total = 0;
-  for (let from = 0; from < 600; from += 100) {
+  for (let page = 0; page < 12; page++) {
+    const from = jobs.length;
     const url = `https://${host}/widgets`;
     const d = await http.json(url, {
       method: "POST",
@@ -317,9 +319,9 @@ async function phenom({ name, host, base, lang = "en_global", site = "global" },
         description: oneLine(j.descriptionTeaser), posted_at: isoDate(j.postedDate || j.dateCreated),
       });
     }
-    if (list.length < 100 || jobs.length >= total) return { jobs, complete: true };
+    if (!list.length || jobs.length >= total) break;
   }
-  return { jobs, complete: false };
+  return { jobs, complete: jobs.length >= total };
 }
 
 function usDate(s) {

@@ -203,3 +203,12 @@ test("a stored role with an old-style id is matched by its link", async () => {
   assert.equal(r.added.length, 0);
   assert.equal((await loadJob(db, "url-old")).state, "open");
 });
+
+test("a known role still on the board is open even if the filters would not pick it", async () => {
+  const db = await testDb();
+  const j = ghJob(1, "Fund Accounting Specialist");
+  await saveJobs(db, [{ id: "seeded", company: "Capco", title: j.title, url: j.absolute_url, board: "greenhouse:Capco", misses: 1 }]);
+  await scrape({ db, http: fakeNet({ [GH]: { body: { jobs: [j] } }, "https://*": { status: 503 } }).http, boards: [CAPCO], now: night(0) });
+  const after = await loadJob(db, "seeded");
+  assert.deepEqual([after.state, after.misses], ["open", 0]);
+});

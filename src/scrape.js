@@ -39,11 +39,11 @@ export async function readBoards(boards, http, { log = () => {}, now = Date.now 
       const kept = jobs.filter((j) => j.url && j.title && keep(j));
       const others = jobs.filter((j) => !kept.includes(j) && matchesLocation(j.location)).slice(0, 3).map((j) => j.title);
       log(`ok       ${base.key}: ${jobs.length} read, ${kept.length} kept${complete ? "" : " (partial list)"}`);
-      return { ...base, outcome: "ok", complete, jobs: kept, others, fetched: jobs.length, kept: kept.length, ms: now() - t0 };
+      return { ...base, outcome: "ok", complete, jobs: kept, others, urls: jobs.map((j) => j.url), fetched: jobs.length, kept: kept.length, ms: now() - t0 };
     } catch (err) {
       const outcome = err.kind || "error";
       log(`${outcome.padEnd(8)} ${base.key}: ${err.message}`);
-      return { ...base, outcome, http_status: err.status ?? null, detail: String(err.message).slice(0, 300), complete: false, jobs: [], fetched: 0, kept: 0, ms: now() - t0 };
+      return { ...base, outcome, http_status: err.status ?? null, detail: String(err.message).slice(0, 300), complete: false, jobs: [], urls: [], fetched: 0, kept: 0, ms: now() - t0 };
     }
   }));
 }
@@ -119,6 +119,8 @@ export async function scrape({ db, http, boards, maxChecks = 400, log = () => {}
     const listedIds = new Set();
     const added = [], rejected = [];
     for (const r of results) {
+      // A known role counts as listed even if today's filters would not pick it.
+      for (const url of r.urls) if (idByUrl.has(url)) listedIds.add(idByUrl.get(url));
       for (const raw of r.jobs) {
         const id = idByUrl.get(raw.url) || jobId(raw.company, raw.url);
         let job = jobs.get(id);
