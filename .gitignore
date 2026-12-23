@@ -22,3 +22,6 @@ tools/build_experience_master.py
 
 # Local Apollo key file — never commit.
 apollo.env
+
+# npm packages
+node_modules/

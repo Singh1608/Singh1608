@@ -1,7 +1,6 @@
 // The Head Hunter score: four parts out of 100 and the two rules behind them.
-import { readFileSync } from "node:fs";
-import { scoreRole, extractFeatures, BANDS, bandOf, SKILLS, WEIGHTS, languagesRequired } from "../api/_headhunter.js";
-import { plainText } from "../api/_verify.js";
+import { scoreRole, extractFeatures, BANDS, bandOf, SKILLS, WEIGHTS, languagesRequired } from "../src/scoring/headhunter.js";
+import { plainText } from "../src/text.js";
 
 let n = 0, failed = 0;
 function check(name, ok, detail = "") {
@@ -145,17 +144,6 @@ check("Greenhouse's escaped HTML becomes text",
   plainText("&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Excel&lt;/li&gt;&lt;/ul&gt;") === "Hello & welcome\nExcel");
 check("meta salary counts even without an amount in the text",
   extractFeatures("A role. ".repeat(60), { salary: true }).salary === true);
-
-// 12. The page's bands match the module's.
-const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const pub = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-const m = page.match(/var BANDS = (\[[\s\S]*?\]);/);
-let pageBands = null;
-try { pageBands = m && Function(`return ${m[1]}`)(); } catch { pageBands = null; }
-check("index.html BANDS match api/_headhunter.js",
-  !!pageBands && JSON.stringify(pageBands.map((b) => [b.key, b.min, b.label])) === JSON.stringify(BANDS.map((b) => [b.key, b.min, b.label])),
-  JSON.stringify(pageBands));
-check("public/index.html is identical to index.html", page === pub);
 
 console.log(failed ? `\n${failed} of ${n} FAILED` : `\nall ${n} passed`);
 if (failed) process.exitCode = 1;

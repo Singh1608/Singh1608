@@ -1,7 +1,7 @@
 // Industry penalties. Each pattern is closed by \b, so a stem or a singular
 // noun silently fails to match the longer word — two penalties never fired at
 // all. These cases pin the forms that were missed.
-import { scoreFit } from "../api/_fit.js";
+import { scoreFit } from "../src/scoring/fit.js";
 
 let failures = 0;
 function penalised(title, want) {

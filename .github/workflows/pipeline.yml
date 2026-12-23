@@ -1,0 +1,73 @@
+name: Role pipeline
+
+on:
+  push:
+    branches: ["claude/job-scraper-polish-companies-3n0xb0", main]
+  schedule:
+    # Before the 03:08 UTC head-hunt, with room for GitHub starting it late.
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to run
+        type: choice
+        options: [scrape, scrape every board, probe every board, probe candidates]
+        default: scrape
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+
+  # Reads the boards and reports what each answered. Saves nothing and needs no
+  # database. On a push it runs only when the commit message asks for it.
+  probe:
+    if: >-
+      startsWith(inputs.task, 'probe') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[probe]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --omit=dev
+      - name: Boards in use
+        if: inputs.task != 'probe candidates'
+        run: node bin/pipeline.mjs probe --all --github
+      - name: Candidates
+        if: inputs.task != 'probe every board'
+        run: node bin/pipeline.mjs probe --candidates --github
+
+  scrape:
+    if: github.event_name == 'schedule' || startsWith(inputs.task, 'scrape')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: { group: scrape, cancel-in-progress: false }
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Is the database set up?
+        id: db
+        run: |
+          if [ -n "$DATABASE_URL" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice title=Scrape skipped::The DATABASE_URL secret is not set yet. See docs/PIPELINE.md."; fi
+      - if: steps.db.outputs.ready
+        uses: actions/checkout@v7
+      - if: steps.db.outputs.ready
+        uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - if: steps.db.outputs.ready
+        run: npm ci --omit=dev
+      - if: steps.db.outputs.ready
+        run: node bin/pipeline.mjs scrape --first-import --github ${{ inputs.task == 'scrape every board' && '--all' || '' }}

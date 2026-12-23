@@ -1,13 +1,13 @@
-/**
- * Outreach API Endpoint
- *
- * POST /api/outreach?action=search
- * POST /api/outreach?action=variants
- *
- * Integrated with Poland job-scraper pipeline
- * Provides recruiter search, campaign building, and message generation
- */
+// Recruiter search and message drafts (src/outreach.js), behind the edit key:
+// every search and lookup spends Apollo credits, and this was open to anyone.
 
-import handler from './_outreach.js';
+import { denied } from "../src/auth.js";
+import handler from "../src/outreach.js";
 
-export default handler;
+export default async function (req, res) {
+  if (req.method !== "OPTIONS") {
+    const no = denied(req);
+    if (no) return res.status(no.status).json({ status: "error", message: no.error });
+  }
+  return handler(req, res);
+}

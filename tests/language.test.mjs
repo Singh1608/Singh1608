@@ -4,8 +4,8 @@
 //
 // The case that matters most is the near-miss. "Consultant - Germany" is a
 // location and must stay; "... with German" is a requirement and must go.
-import { requiresOtherLanguage } from "../api/_lib.js";
-import { assess } from "../api/_fit.js";
+import { requiresOtherLanguage } from "../src/filters.js";
+import { assess } from "../src/scoring/fit.js";
 
 let failures = 0;
 function check(label, got, want) {

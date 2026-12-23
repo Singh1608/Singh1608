@@ -329,9 +329,17 @@
     }
 
     async function api(body) {
-      const res = await fetch('/api/outreach', body
-        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-        : undefined);
+      // Same edit key, and same place on this device, as the jobs page.
+      const KEY = 'pipeline.editkey.v1';
+      let key = '';
+      try { key = JSON.parse(localStorage.getItem(KEY) || '""'); } catch { /* storage blocked */ }
+      if (!key) {
+        key = (window.prompt('Edit key:') || '').trim();
+        try { if (key) localStorage.setItem(KEY, JSON.stringify(key)); } catch { /* used once */ }
+      }
+      const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` };
+      const res = await fetch('/api/outreach', body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
+      if (res.status === 401) { try { localStorage.removeItem(KEY); } catch { /* nothing stored */ } }
       const data = await res.json().catch(() => ({ status: 'error', message: `HTTP ${res.status}` }));
       if (!res.ok || data.status === 'error') throw new Error(data.message || `HTTP ${res.status}`);
       return data;

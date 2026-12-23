@@ -1,7 +1,7 @@
 // The ATS keyword match: exact posting terms, exact title, his resume vocabulary.
-import { findTerms, postingTerms, headlineTitle, atsMatch, VOCAB, TARGET } from "../api/_ats.js";
-import { extractFeatures } from "../api/_headhunter.js";
-import { RESUME_TERMS, EVIDENCE_TERMS } from "../api/_resume_terms.js";
+import { findTerms, postingTerms, headlineTitle, atsMatch, VOCAB, TARGET } from "../src/scoring/ats.js";
+import { extractFeatures } from "../src/scoring/headhunter.js";
+import { RESUME_TERMS, EVIDENCE_TERMS } from "../src/scoring/resume_terms.js";
 
 let n = 0, failed = 0;
 function check(name, ok, detail = "") {

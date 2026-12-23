@@ -1,0 +1,74 @@
+# The role pipeline
+
+Every night a scraper reads employers' job boards, keeps the strategy,
+transformation and analysis roles in Poland, checks that known roles are still
+open, and saves it all to a database. A page ranks the roles.
+
+```
+GitHub Actions, 01:17 UTC        Vercel                        Morning head-hunt
+bin/pipeline.mjs scrape   --->   Postgres   <--->   api/*  <---  reads the shortlist,
+  src/platforms, src/scrape                           |          posts scores back
+                                              public/index.html
+```
+
+| Where | What |
+|---|---|
+| `src/boards.js` | The employers, and which are read nightly (`core`) or one night in four (`wide`) |
+| `src/platforms/readers.js` | One reader per job-board platform |
+| `src/platforms/posting.js` | Is one posting still open, and what does it say |
+| `src/http.js` | Polite requests: spacing per platform, retries, a named reason for each failure |
+| `src/filters.js` | Which titles and places are kept |
+| `src/scrape.js` | The nightly run. `decideState` holds the open/closed rule |
+| `src/scoring/` | The automatic estimate, role types and resume keywords |
+| `src/view.js` | Ranking and grouping, shared by the page, the CLI and the head-hunt |
+| `src/schema.sql`, `src/store.js` | The database |
+
+## Open, closed or unconfirmed
+
+- **Open**: on the employer's board on the last read, or its platform says the posting is live. Shown with the date.
+- **Closed**: the platform or the page says so, the link is gone, or two complete reads of the board did not have it.
+- **Unconfirmed**: none of these. Usually the site refused the request. Never shown as open.
+
+A board that fails, or whose list may be cut short, never counts against a role.
+
+## Command line
+
+`node bin/pipeline.mjs --help` lists everything. The common ones:
+
+```bash
+npm install
+node bin/pipeline.mjs probe --platform workday     # what does each board answer? saves nothing
+node bin/pipeline.mjs probe --candidates           # employers not in use yet
+export DATABASE_URL=...                            # the rest need the database
+node bin/pipeline.mjs scrape --board citi
+node bin/pipeline.mjs status                       # which boards are failing, and why
+node bin/pipeline.mjs export --format csv --group apply --out roles.csv
+node bin/pipeline.mjs headhunt pull --new --brief --out shortlist.json
+node bin/pipeline.mjs headhunt push scores.json
+```
+
+## Setting it up
+
+1. In Vercel, open the project's **Storage** tab, create a **Neon** Postgres database and connect it to the project. This sets `DATABASE_URL` in Vercel.
+2. In GitHub, go to **Settings → Secrets and variables → Actions**, and add a secret named `DATABASE_URL` with the same value.
+3. In GitHub, go to **Actions → Role pipeline → Run workflow** and choose **scrape every board**. The first run copies the old pipeline's roles and scores into the database, so do this while the old site is still live.
+
+| Vercel variable | For |
+|---|---|
+| `DATABASE_URL` | The database |
+| `PIPELINE_EDIT_KEY` | Tracking, head-hunt and outreach endpoints |
+| `APOLLO_API_KEY` | Recruiter search on `/outreach` |
+
+A preview deployment without a database shows the old site's data, read-only.
+
+## API
+
+| Endpoint | Key | |
+|---|---|---|
+| `GET /api/jobs`, `?id=` | no | Ranked list; one role in full |
+| `GET /api/status` | no | Last run, and failing boards with reasons |
+| `GET`, `POST /api/tracking` | yes | Status, notes, dates applied, corrected types |
+| `GET`, `POST /api/headhunt` | yes | Shortlist with posting text; scores back |
+| `/api/outreach` | yes | Recruiter search. Spends Apollo credits |
+
+The key goes in an `Authorization: Bearer` header.

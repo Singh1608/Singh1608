@@ -1,39 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
-  "crons": [
-    {
-      "path": "/api/refresh",
-      "schedule": "0 0 * * *"
-    },
-    {
-      "path": "/api/verify",
-      "schedule": "0 1 * * *"
-    }
-  ],
+  "framework": null,
+  "installCommand": "npm ci --omit=dev",
+  "buildCommand": "",
+  "outputDirectory": "public",
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
       ]
     }
   ],
   "functions": {
-    "api/refresh.js": {
-      "maxDuration": 60
-    },
-    "api/verify.js": {
-      "maxDuration": 60
-    },
-    "api/headhunt.js": {
-      "maxDuration": 60
-    },
-    "api/outreach.js": {
-      "maxDuration": 120
-    }
+    "api/*.js": { "maxDuration": 30 }
   }
 }
