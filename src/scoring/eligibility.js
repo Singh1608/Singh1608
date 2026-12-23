@@ -1,0 +1,87 @@
+// Will this employer consider someone who does not live in Poland yet?
+//
+// He lives in Dubai and would relocate. "Warsaw, hybrid" is fine: that is where
+// the job is. "We are looking for Poland based candidates" is not: that is about
+// where the applicant is today, and he is screened out before anyone reads his
+// CV. This file tells the two apart, one sentence at a time, and keeps the
+// sentence so the page can show what the employer actually wrote.
+//
+//   limit    only takes people already in Poland. The role is excluded.
+//   permit   wants an existing right to work in the EU, or offers no visa.
+//   welcome  offers a visa or help with relocating.
+
+const PEOPLE = "(?:candidates?|applicants?|contractors?|freelancers?|residents?|people|professionals?|individuals?|persons?)";
+const PLACED = "(?:based|located|living|residing|resident|domiciled)";
+// Cities count only where the wording is already about the person.
+const HERE = "(?:poland|warsaw|warszawa|krak[oó]w|cracow|wroc[lł]aw|gda[nń]sk|pozna[nń]|[lł][oó]d[zź]|katowice)";
+const re = (s) => new RegExp(s, "i");
+
+const LIMIT = [
+  re(`\\b(?:poland|polish)[- ]based\\s+(?:\\w+\\s+)?${PEOPLE}\\b`),
+  re(`\\b${PEOPLE}\\b[^.]{0,25}\\b(?:must|need to|have to|has to|should|are required to)\\b[^.]{0,25}\\b(?:${PLACED}|live|reside)\\b[^.]{0,20}\\b${HERE}\\b`),
+  re(`\\b(?:you|must|need to|have to)\\b[^.]{0,20}\\b(?:must|need to|have to|currently|already)?\\s*be\\s+(?:currently |already |physically |permanently )*${PLACED}\\s+(?:in|within)\\s+poland\\b`),
+  re(`\\b(?:currently|already|permanently)\\s+(?:${PLACED}|live|reside)\\s+(?:in|within)\\s+${HERE}\\b`),
+  re(`\\b(?:only|exclusively|open (?:only )?(?:to|for)|looking for|seeking|accept\\w*|consider\\w*)\\b[^.]{0,30}\\b${PEOPLE}\\b[^.]{0,15}\\b(?:${PLACED}|who (?:are|live|reside))\\b[^.]{0,20}\\b(?:in|within)\\s+${HERE}\\b`),
+  re(`\\b(?:only|exclusively|open only)\\b[^.]{0,20}\\b${PEOPLE}\\s+from\\s+(?:within\\s+)?poland\\b`),
+  re(`\\b${PEOPLE}\\s+(?:from|in|within)\\s+poland\\s+only\\b`),
+  re("\\bresiden(?:ce|cy)\\s+(?:in|of)\\s+poland\\b"),
+  re("\\blocal candidates only\\b|\\bonly local candidates\\b"),
+  re("\\b(?:miejsce zamieszkania|zamieszkani[ea])\\b[^.]{0,25}\\b(?:polsk|warszaw|krak[oó]w|mazowieck|wroc[lł]aw)"),
+  re("\\b(?:tylko|wy[lł][aą]cznie)\\b[^.]{0,30}\\bkandydat\\w*[^.]{0,30}\\b(?:z|w)\\s+pols"),
+];
+// "…or able to relocate" in the same breath reopens the door.
+const WILL_MOVE = /\b(?:or|and|if you(?:'re| are)?)\b[^.]{0,40}\brelocat|\b(?:willing|able|ready|open|prepared)\s+to\s+relocat|\brelocat\w*\s+to\s+(?:poland|warsaw|krak|cracow|wroc|gda|pozna)/i;
+// Projects abroad: moving there says nothing about moving to Poland.
+const ABROAD = /\b(?:qatar|doha|middle east|saudi|riyadh|denmark|billund|germany|switzerland)\b/i;
+
+const RIGHT = "(?:work(?:ing)? permits?|right to work|work(?:ing)? authori[sz]ation|legal(?:ly)? (?:right|able|authori[sz]ed|entitled|eligible)|authori[sz]ed to work|eligib\\w+ to work|eu (?:citizenship|passport|work permit))";
+const PERMIT = [
+  re(`\\b${RIGHT}\\b[^.;]{0,60}\\b(?:required|mandatory|needed|necessary|must|only)\\b`),
+  re(`\\b(?:must|should|need(?:s|ed)?|required?|requires|only)\\b[^.;]{0,60}\\b${RIGHT}\\b`),
+  re(`^\\W*(?:valid |legally |existing )*${RIGHT}\\b`),
+  re("\\b(?:do(?:es)? not|don't|cannot|can't|can not|unable to|not able to|no)\\b[^.;]{0,40}\\b(?:visas?|sponsor\\w*|work permits?)\\b"),
+  re("\\bwithout (?:visa )?sponsorship\\b"),
+  re("\\bcitizenship of an? (?:eu|european)|\\b(?:eu|european union) citizen(?:s|ship)?\\b"),
+];
+// Card schemes, project sponsors and sponsored courses are not immigration.
+const NOT_IMMIGRATION = /\b(?:mastercard|card scheme|chargeback|bin sponsor|project sponsor|executive sponsor|programme sponsor|program sponsor|sponsored (?:training|course|conference))\b/i;
+
+const WELCOME = [
+  /\bvisa (?:and relocation )?(?:sponsorship|support)\s+(?:is\s+)?(?:provided|available|offered|included)\b/i,
+  /\bwe (?:do |can |will |also )*(?:sponsor|offer|provide|support)\b[^.;]{0,60}\b(?:visas?|work permits?|relocation)\b/i,
+  /\beffort to get you a visa\b/i,
+  /\brelocation (?:package|support|assistance|bonus|allowance|budget)\b(?! within)/i,
+];
+
+const sentences = (t) => String(t || "").split(/\n+|(?<=[.!?;•])\s+/).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+const quote = (s) => s.replace(/^[^\p{L}\p{N}]+/u, "").slice(0, 160).trim();
+
+export function eligibility(text) {
+  const out = { limit: null, permit: null, welcome: null };
+  for (const s of sentences(text)) {
+    if (!out.limit && LIMIT.some((r) => r.test(s)) && !(WILL_MOVE.test(s) && !ABROAD.test(s))) out.limit = quote(s);
+    if (NOT_IMMIGRATION.test(s)) continue;
+    const no = PERMIT.some((r) => r.test(s));
+    if (!out.permit && no) out.permit = quote(s);
+    if (!out.welcome && !no && !ABROAD.test(s) && WELCOME.some((r) => r.test(s))) out.welcome = quote(s);
+  }
+  return out;
+}
+
+// Questions on the application form that sort people by where they are. They
+// are shown, not used to exclude: the form asks, but does not say what it does
+// with the answer.
+const ASKS = /\b(?:are you|do you)\b[^?]{0,40}\b(?:based|located|living|resid\w*|live)\b[^?]{0,20}\bpoland\b|\bcurrent location\b|\bcountry do you currently (?:reside|live)|\bresidence status in poland\b/i;
+const ASKS_PERMIT = /\b(?:visa|sponsorship|work permits?|right to work|entitling you to work)\b/i;
+export function formQuestions(labels = []) {
+  const clean = labels.map((l) => String(l || "").replace(/\s+/g, " ").trim());
+  return { location: clean.find((l) => ASKS.test(l))?.slice(0, 160) || null, permit: clean.find((l) => ASKS_PERMIT.test(l))?.slice(0, 160) || null };
+}
+
+// A posting written in Polish is for people who read Polish, whether or not it
+// says so. Polish letters are 5 to 8% of Polish text, and a rounding error in an
+// English posting with a Polish address or legal line in it.
+export function writtenInPolish(text) {
+  const letters = String(text || "").match(/\p{L}/gu)?.length || 0;
+  return letters > 200 && (String(text).match(/[ąćęłńśźżĄĆĘŁŃŚŹŻ]/g)?.length || 0) / letters > 0.03;
+}

@@ -2,16 +2,17 @@
 //
 // Two separate questions, deliberately kept apart:
 //
-//   1. Does this link go to the employer's own application system?
-//      An aggregator link means an extra hop, often a stale copy, and
-//      sometimes an application that never reaches the employer's funnel.
-//      This is binary — a role with an aggregator link is not usable.
+//   1. Does this link lead somewhere he can apply?
+//      The employer's own system, or one of the job boards read directly in
+//      jobboards.js, whose listings are checked every night. Any other
+//      aggregator is a stale copy with an extra hop, and is not usable.
 //
 //   2. Would this role screen his CV in?
 //      A score, because fit is a matter of degree.
 
 import { excludedByTitle, requiresOtherLanguage } from "../filters.js";
 import { BOARDS } from "../boards.js";
+import { jobBoardOf } from "../jobboards.js";
 
 // --- 1. link legitimacy -----------------------------------------------------
 
@@ -86,6 +87,7 @@ export function isBoardRoot(url, title) {
 export function classifyLink(url, company = "") {
   const h = hostOf(url);
   if (!h) return { ok: false, kind: "broken", host: h };
+  if (jobBoardOf(url)) return { ok: true, kind: "job board", host: h };
   for (const a of AGGREGATORS) {
     if (h.includes(a)) return { ok: false, kind: "aggregator", host: h };
   }
@@ -233,7 +235,10 @@ export function assess(job) {
   if (requiresOtherLanguage(job.title)) {
     problems.push("requires a language he does not have");
   }
-  if (fit.tier === 0) problems.push(`fit score ${fit.score} is below the threshold`);
+  // A title says little: "Business Analyst" alone scores 1 here. This is only
+  // the last word when there is no posting text; otherwise the 100-point score
+  // reads the posting and decides.
+  if (fit.tier === 0 && (job.text || job.description || "").length < 400) problems.push(`fit score ${fit.score} is below the threshold`);
   return { link, fit, usable: problems.length === 0, problems };
 }
 

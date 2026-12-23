@@ -1,0 +1,93 @@
+// Who a posting will accept. Every sentence here is from a real posting or
+// application form, read on 23 December 2026.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { eligibility, formQuestions, writtenInPolish } from "../src/scoring/eligibility.js";
+import { extractFeatures, scoreRole } from "../src/scoring/headhunter.js";
+import { buildView } from "../src/view.js";
+import { posting } from "./helpers.mjs";
+
+const limit = (s) => eligibility(s).limit, permit = (s) => eligibility(s).permit, welcome = (s) => eligibility(s).welcome;
+
+test("only takes people already in Poland", () => {
+  for (const s of [
+    "* We are looking for Poland based candidate.",
+    "We are looking for Poland-based candidates.",
+    "*We are looking for Poland based candidate.",
+    "We are looking for candidates based in Poland.",
+    "Location : open for contractors based in Poland",
+    "Candidates must be based in Poland",
+    "Location: Fully remote - you must be based in Poland",
+    "Note: This position is fully remote and open to candidates based anywhere in Poland.",
+    "Citizenship of an EU country and residence in Poland.",
+    "Miejsce zamieszkania - Warszawa/województwo Mazowieckie",
+  ]) assert.ok(limit(s), s);
+});
+
+test("where the job is does not say where the applicant must be", () => {
+  for (const s of [
+    "This role is based in our Warsaw office with an office-centric hybrid schedule.",
+    "This role is based in Poland, with potential locations including Gdańsk, Gdynia, or Warsaw.",
+    "This role is hybrid and may require working from the office in Warsaw.",
+    "We offer a Contract of Employment (UoP) for our employees in Poland.",
+    "Our employees in Poland are employed under a contract of employment.",
+    "This role can be performed fully remotely within Poland.",
+    "100% remote (within Poland only) or in our office: Warszawa",
+    "Please note that this job is a full-time position located in Poland, but the selection process will be conducted in English.",
+    "is seeking a Poland-based AVP, Senior Data Enrichment and Economic Analyst.",
+    "The Poland-based Data Enrichment and Analytics team is part of State Street Data Intelligence.",
+    "We are the largest FinTech in Poland and a leader in Central and Eastern Europe.",
+    "The client is based in the US.",
+    "Most of our clients are based in the US, so work in the afternoon may sometimes be required.",
+    "Work remotely from Poland.",
+  ]) assert.equal(limit(s), null, s);
+});
+
+test("an offer to relocate reopens the door, a project abroad does not", () => {
+  assert.equal(limit("If you are not located in, or able to relocate to Poland, your application cannot be considered."), null);
+  assert.equal(limit("Candidates must be based in Poland or willing to relocate."), null);
+  assert.ok(limit("We are looking for candidates based in Poland and willing to relocate to Qatar for the project."));
+  assert.equal(limit("*We are looking for candidates willing to relocate to the Middle East - Qatar for the duration of the project."), null);
+});
+
+test("work permits and visas", () => {
+  for (const s of [
+    "Work from the European Union region and a work permit are required.",
+    "The candidate should have an EU work permit, we do not offer visa for this position.",
+    "we do not offer visa for this position.",
+    "Only candidates with an existing legal right to work in Europe will be considered for this role.",
+    "Legally authorized to work in Europe, remote full-time role",
+  ]) assert.ok(permit(s), s);
+  for (const s of [
+    "Knowledge of Visa and Mastercard rules and requirements.",
+    "building strong, trust-based relationships with clients, sponsors, and key internal stakeholders,",
+    "Our client is a UK-based fintech and a principal member of both Visa and Mastercard.",
+    "You may also be eligible for additional forms of compensation, including sales incentives.",
+    "We do sponsor and take over sponsorship of employment visas for this role.",
+  ]) assert.equal(permit(s), null, s);
+  assert.ok(welcome("We do sponsor and take over sponsorship of employment visas for this role."));
+  assert.ok(welcome("Visa sponsorship provided for the employee, spouse, and up to 2 children."));
+  assert.equal(welcome("Relocation Package within Poland."), null);
+  assert.equal(welcome("Business-driven relocation opportunities"), null);
+});
+
+test("application form questions are shown, not used to exclude", () => {
+  const f = formQuestions(["First Name", "What is your current location?", "Do you require visa/residence sponsorship to be employed in Poland?"]);
+  assert.match(f.location, /current location/);
+  assert.match(f.permit, /sponsorship/);
+  assert.match(formQuestions(["This is a Poland-based position. Are you currently based in Poland?"]).location, /currently based/);
+  assert.deepEqual(formQuestions(["What are your salary expectations?"]), { location: null, permit: null });
+});
+
+test("a posting written in Polish", () => {
+  assert.ok(writtenInPolish("Poszukujemy osoby, która będzie odpowiadać za współpracę z zespołem i prowadzenie projektów wdrożeniowych. ".repeat(4)));
+  assert.ok(!writtenInPolish(`${posting()} GFT Poland Sp. z o.o. (90-118 Łódź, ul. Kilińskiego 66), Kraków, Wrocław, Gdańsk.`));
+});
+
+test("such a role is excluded even when it was scored APPLY, and says why", () => {
+  const text = posting("*We are looking for Poland based candidate.");
+  const job = { id: "a", company: "Capco", title: "Business Analyst (Banking)", url: "https://job-boards.greenhouse.io/capco/jobs/1", state: "open", features: extractFeatures(text) };
+  assert.match(scoreRole(job, job.features).excluded, /only takes people already in Poland: "We are looking for Poland based candidate\."/);
+  const [r] = buildView([job], new Map([["a", { score: 61, verdict: "APPLY" }]]));
+  assert.equal(r.group, "excluded");
+});

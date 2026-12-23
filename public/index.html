@@ -137,7 +137,7 @@
     ["unread", "Not read yet", "Looks promising on an automatic estimate. The next head-hunt reads the full posting."],
     ["stretch", "Stretch", "The full posting was read. Possible, with a real gap to explain."],
     ["low", "Low match", "Read and marked skip, or a weak estimate."],
-    ["excluded", "Excluded", "Needs a language you do not speak, or has another hard bar."],
+    ["excluded", "Excluded", "Needs a language you do not speak, or only takes people already living in Poland."],
     ["closed", "Closed", "No longer open."],
   ];
   const TABS = [["todo", "To decide"], ["flagged", "Flagged"], ["applied", "Applied"], ["dismissed", "Dismissed"], ["all", "All"]];
@@ -255,15 +255,18 @@
       <div class="score"><b>${Number(j.score)}</b>${est ? "estimate" : "read"}</div>
       <div>
         <h3><a href="${link(j.url)}" target="_blank" rel="noopener">${esc(j.title)}</a></h3>
-        <p class="meta">${esc(j.company)} · ${esc(j.place)} · ${age}</p>
+        <p class="meta">${esc(j.company)} · ${esc(j.place)} · ${age}${j.via ? ` · via ${esc(j.via)}` : ""}</p>
         ${trustLine(j)}
         ${j.excluded ? `<p class="gap"><b>Excluded:</b> ${esc(j.excluded)}</p>` : j.gap ? `<p class="gap"><b>Main gap:</b> ${esc(j.gap)}</p>` : ""}
+        ${j.permit ? `<p class="gap"><b>Work permit:</b> ${esc(j.permit)}</p>` : ""}
+        ${j.asks_location && !j.excluded ? `<p class="gap"><b>The form asks:</b> ${esc(j.asks_location)}</p>` : ""}
+        ${j.welcome && !j.permit ? `<p class="gap"><b>Relocation:</b> ${esc(j.welcome)}</p>` : ""}
         ${j.stale_score ? '<p class="gap">The posting changed after it was read. It will be read again.</p>' : ""}
         ${m.status === "applied" && m.applied_on ? `<p class="gap"><b>Applied</b> ${date(m.applied_on)}</p>` : ""}
         ${m.note ? `<p class="note">${esc(m.note)}</p>` : ""}
         ${tail ? `<p class="meta">${esc(tail)}</p>` : ""}
       </div>
-      <div class="acts"><a href="${link(j.url)}" target="_blank" rel="noopener">Open posting</a>${press("flagged", "Flag")}${press("applied", "Applied")}${press("dismissed", "Dismiss")}<button class="more" data-act="more" aria-expanded="${shown.has(j.id)}">${shown.has(j.id) ? "Less" : "Details"}</button></div>
+      <div class="acts"><a href="${link(j.apply_url || j.url)}" target="_blank" rel="noopener">${j.apply_url ? "Apply at employer" : "Open posting"}</a>${press("flagged", "Flag")}${press("applied", "Applied")}${press("dismissed", "Dismiss")}<button class="more" data-act="more" aria-expanded="${shown.has(j.id)}">${shown.has(j.id) ? "Less" : "Details"}</button></div>
       ${shown.has(j.id) ? `<div class="detail">${detail(j)}</div>` : ""}
     </article>`;
   }

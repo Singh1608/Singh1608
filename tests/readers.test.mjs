@@ -1,3 +1,4 @@
+import { JOB_BOARD_READERS } from "../src/jobboards.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { READERS, relativeDate } from "../src/platforms/readers.js";
@@ -88,7 +89,7 @@ test("relative Workday dates", () => {
 test("the registry: no duplicates, a reader for every platform", () => {
   const keys = BOARDS.map(boardKey);
   assert.equal(new Set(keys).size, keys.length);
-  for (const b of [...BOARDS, ...CANDIDATES]) assert.ok(READERS[b.platform], b.platform);
+  for (const b of [...BOARDS, ...CANDIDATES]) assert.ok(({ ...READERS, ...JOB_BOARD_READERS })[b.platform], b.platform);
 });
 
 test("every board is read within four nights, core boards every night", () => {

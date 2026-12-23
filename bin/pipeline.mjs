@@ -22,6 +22,10 @@ Scraping
   probe               read boards and report what each answers; saves nothing
       --candidates      the employers in src/candidates.js that are not in use yet
       --all, --platform, --board  as above
+  discover            read boards, score what they list and print it; needs no database
+      --days <n>        only roles posted in the last n days
+      --skip <file>     leave out roles whose id or url is in this JSON file
+      --min, --brief, --all, --platform, --board  as elsewhere (never reads Workday)
   boards              list the boards and how often each is read
 
 Data
@@ -47,11 +51,12 @@ Other
   --json              machine-readable output
   --github            in GitHub Actions: write the run summary and annotations
 
-Every command except probe and boards needs DATABASE_URL.`;
+Every command except probe, discover and boards needs DATABASE_URL.`;
 
 const OPTIONS = {
   all: { type: "boolean" }, platform: { type: "string" }, board: { type: "string" }, "max-checks": { type: "string" },
   "first-import": { type: "boolean" }, candidates: { type: "boolean" }, from: { type: "string" }, format: { type: "string" }, group: { type: "string" },
+  days: { type: "string" }, skip: { type: "string" },
   min: { type: "string" }, new: { type: "boolean" }, brief: { type: "boolean" },
   status: { type: "string" }, note: { type: "string" }, "applied-on": { type: "string" },
   out: { type: "string" }, json: { type: "boolean" }, github: { type: "boolean" }, help: { type: "boolean", short: "h" },
@@ -155,6 +160,22 @@ const COMMANDS = {
     }
     emit(o, { summary: line, boards: rows },
       `${rows.map((r) => `${pad(r.outcome, 13)} ${pad(r.board, 44)} ${pad(`${r.fetched} read`, 10)} ${pad(`${r.kept} kept`, 9)} ${r.outcome === "ok" ? (r.complete ? "" : "partial") : r.detail}`).join("\n")}\n\n${line}`);
+  },
+
+  async discover(o) {
+    const { discover } = await import("../src/discover.js");
+    // Workday answers most of these requests with "too many requests", and each
+    // refusal costs minutes. `scrape` still tries it.
+    const boards = pickBoards(o).filter((b) => b.platform !== "workday");
+    let skip = new Set();
+    if (o.skip) {
+      try { skip = new Set(JSON.stringify(JSON.parse(readFileSync(o.skip, "utf8"))).match(/"(?:id|url)":"[^"]+"/g)?.map((m) => m.split('":"')[1].slice(0, -1))); } catch (err) { throw new Usage(`could not read ${o.skip}: ${err.message}`); }
+    }
+    const out = await discover({ boards, http: createHttp({ budgetMs: 25 * 60_000 }), log, skip, days: number(o.days, "days"), min: number(o.min, "min"), short: !!o.brief });
+    const c = out.counts;
+    emit(o, out, [`${out.boards.ok} of ${out.boards.read} boards read, ${c.listed} jobs listed, ${c.fitting} fit his kind of role`,
+      `Left out: ${c.only_in_poland} only take people in Poland, ${c.in_polish} written in Polish, ${c.other_language} need another language, ${c.duplicates} duplicates, ${c.low} low score`,
+      ...out.roles.map((r) => `${pad(r.score, 4)} ${pad(r.company, 28)} ${r.title} | ${r.location} | ${r.apply_url || r.url}`)].join("\n"));
   },
 
   async scrape(o) {

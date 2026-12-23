@@ -18,6 +18,7 @@
 // extractFeatures() runs in the daily check against the posting text and
 // stores only what it found; scoreRole() runs on every read of the feed.
 
+import { eligibility, writtenInPolish } from "./eligibility.js";
 import { postingTerms } from "./ats.js";
 import { CONSULTANCY, INDUSTRY_MISMATCH } from "./fit.js";
 
@@ -239,6 +240,15 @@ const SALARY_RE = /((pln|zł|zl|eur|€|usd|\$|gbp|£)\s?\d{1,3}([\s.,]?\d{3})+|
 
 const YEARS_RE = /(?:(?:minimum|min\.?|at least|over)\s+)?(\d{1,2})\s*(?:\+|(?:\s*(?:-|–|to)\s*(\d{1,2})))?\s*\+?\s*(?:years?|yrs?|lat)\b(?:\s+of)?[^.]{0,80}?(?:experience|expertise|do[sś]wiadczeni)/i;
 
+// Reasons a role is out whatever it scores, or null.
+function excludedBecause(f) {
+  if (!f) return null;
+  if (f.languages_required?.length) return `posting requires ${f.languages_required.join(" and ")}`;
+  if (f.polish_text) return "the posting is written in Polish, so Polish is expected";
+  if (f.eligibility?.limit) return `only takes people already in Poland: "${f.eligibility.limit}"`;
+  return null;
+}
+
 export function extractFeatures(text = "", meta = {}) {
   const body = String(text || "");
   const skills = SKILLS.filter((s) => s.re.test(body)).map((s) => s.key);
@@ -258,6 +268,9 @@ export function extractFeatures(text = "", meta = {}) {
     mismatch,
     warsaw: WARSAW.test(body),
     languages_required: languagesRequired(body),
+    polish_text: writtenInPolish(body),
+    eligibility: eligibility(body),
+    form: meta.form || null,
     core_mentions: (body.match(new RegExp(CORE_FUNCTION.source, "gi")) || []).length,
     // The posting's searchable terms in its own spelling, for the ATS match.
     ats_terms: postingTerms(body),
@@ -359,11 +372,9 @@ export function scoreRole(job, features) {
   ].join("; ");
 
   const total = skills + seniority + domain + practical;
-  const langs = (features && features.languages_required) || [];
   return {
     total,
-    // Out regardless of score: he cannot apply to a role in a language he does not speak.
-    excluded: langs.length ? `posting requires ${langs.join(" and ")}` : null,
+    excluded: excludedBecause(features),
     band: bandOf(total),
     basis,
     parts: {

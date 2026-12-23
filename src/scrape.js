@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { READERS } from "./platforms/readers.js";
 import { checkPosting } from "./platforms/posting.js";
 import { BOARDS, boardKey } from "./boards.js";
+import { companyKey, JOB_BOARD_READERS, jobBoardOf } from "./jobboards.js";
 import { jobId, keep, matchesLocation } from "./filters.js";
 import { assess, explain } from "./scoring/fit.js";
 import { extractFeatures } from "./scoring/headhunter.js";
@@ -30,16 +31,20 @@ const OPEN_FOR_DAYS = 2;     // how long evidence of being open lasts
 const MISSES_TO_CLOSE = 2;   // complete board reads without it
 const REREAD_DAYS = 14;
 
-export async function readBoards(boards, http, { log = () => {}, now = Date.now } = {}) {
+const ALL_READERS = { ...READERS, ...JOB_BOARD_READERS };
+
+// `known` and `maxNew` matter to job boards only: links already stored are not
+// opened again, and no more than maxNew new ones are opened per board per night.
+export async function readBoards(boards, http, { log = () => {}, now = Date.now, known, maxNew, since } = {}) {
   return Promise.all(boards.map(async (b) => {
     const t0 = now();
     const base = { board: b, key: boardKey(b), platform: b.platform };
     try {
-      const { jobs, complete } = await READERS[b.platform](b, http);
+      const { jobs, complete, urls, waiting } = await ALL_READERS[b.platform](b, http, { known, maxNew, since });
       const kept = jobs.filter((j) => j.url && j.title && keep(j));
       const others = jobs.filter((j) => !kept.includes(j) && matchesLocation(j.location)).slice(0, 3).map((j) => j.title);
-      log(`ok       ${base.key}: ${jobs.length} read, ${kept.length} kept${complete ? "" : " (partial list)"}`);
-      return { ...base, outcome: "ok", complete, jobs: kept, others, urls: jobs.map((j) => j.url), fetched: jobs.length, kept: kept.length, ms: now() - t0 };
+      log(`ok       ${base.key}: ${urls ? `${urls.length} listed, ` : ""}${jobs.length} read, ${kept.length} kept${complete ? "" : " (partial list)"}${waiting ? `, ${waiting} left for tomorrow` : ""}`);
+      return { ...base, outcome: "ok", complete, jobs: kept, others, urls: urls || jobs.map((j) => j.url), fetched: urls ? urls.length : jobs.length, kept: kept.length, ms: now() - t0 };
     } catch (err) {
       const outcome = err.kind || "error";
       log(`${outcome.padEnd(8)} ${base.key}: ${err.message}`);
@@ -53,17 +58,18 @@ export async function readBoards(boards, http, { log = () => {}, now = Date.now 
 //   misses   complete board reads in a row without it
 //   check    what the posting itself said, or null if it was not asked
 export function decideState(job, { listed, misses, check, at }) {
+  const board = jobBoardOf(job.url) || "employer's board", theBoard = jobBoardOf(job.url) || "the employer's board";
   const seen = (source, extra = {}) => ({ state: "open", state_source: source, state_reason: null, confirmed_at: at, closed_at: null, ...extra });
   const gone = (source, reason) => ({ state: "closed", state_source: source, state_reason: reason, closed_at: job.state === "closed" && job.closed_at ? job.closed_at : at });
 
   if (check?.state === "closed") return gone(check.source, check.reason);
-  if (listed) return seen("employer's board");
+  if (listed) return seen(board);
   // A careers page that still answers is weaker evidence than a complete board
   // that no longer has the role.
   if (check?.state === "open" && !(check.source === "careers page" && misses >= MISSES_TO_CLOSE)) return seen(check.source);
-  if (misses >= MISSES_TO_CLOSE) return gone("employer's board", `not on the employer's board the last ${misses} times it was read`);
+  if (misses >= MISSES_TO_CLOSE) return gone(board, `not on ${theBoard} the last ${misses} times it was read`);
 
-  const reason = misses ? "missing from the employer's board on the last read" : check?.reason || "not checked tonight";
+  const reason = misses ? `missing from ${theBoard} on the last read` : check?.reason || "not checked tonight";
   const recent = job.confirmed_at && Date.parse(at) - Date.parse(job.confirmed_at) < OPEN_FOR_DAYS * DAY;
   if (recent && !misses) return { state: "open", state_source: job.state_source, state_reason: null };
   return { state: "unconfirmed", state_source: check?.source || job.state_source || null, state_reason: reason };
@@ -88,6 +94,24 @@ function regate(job) {
   return v.usable;
 }
 
+// The same role on a job board and on the employer's own site, or on two job
+// boards. The employer's own listing wins, then the one found first. The others
+// stay stored, so their pages are not opened again every night, but are not shown.
+export function hideDuplicates(jobs) {
+  const own = (j) => (jobBoardOf(j.url) ? 1 : 0);
+  const applyKey = (u) => { try { const x = new URL(u); return `${x.hostname}${x.pathname}`.toLowerCase().replace(/\/(?:apply)?\/?$/, ""); } catch { return null; } };
+  const first = new Map();
+  let hidden = 0;
+  for (const j of [...jobs].filter((x) => x.state !== "closed" && !x.gated_reason).sort((a, b) => own(a) - own(b) || String(a.first_seen).localeCompare(String(b.first_seen)) || a.id.localeCompare(b.id))) {
+    const keys = [`${companyKey(j.company)}|${normTitle(j.title)}`, applyKey(j.meta?.apply_url || (own(j) ? null : j.url))].filter(Boolean);
+    const twin = keys.map((k) => first.get(k)).find(Boolean);
+    // Two roles with one title on the employer's own site may be two vacancies.
+    if (twin && own(j)) { j.gated_reason = `also listed by ${jobBoardOf(twin.url) || `${twin.company} directly`}`; hidden++; continue; }
+    for (const k of keys) if (!first.has(k)) first.set(k, j);
+  }
+  return hidden;
+}
+
 // Roles to ask about individually, most useful first.
 export function toCheck(jobs, { listedIds, at }) {
   const age = (iso) => (iso ? Date.parse(at) - Date.parse(iso) : Infinity);
@@ -95,14 +119,16 @@ export function toCheck(jobs, { listedIds, at }) {
     .filter((j) => {
       if (j.state === "closed" || j.gated_reason) return false;
       const needsText = !j.text || age(j.text_at) > REREAD_DAYS * DAY;
-      if (listedIds.has(j.id)) return needsText;
+      // Greenhouse says what its application form asks only posting by posting.
+      const needsForm = /greenhouse\.io\//.test(j.url) && !j.meta?.form;
+      if (listedIds.has(j.id)) return needsText || needsForm;
       if (j.features?.languages_required?.length && !j.misses) return false;
       return true;
     })
     .sort((a, b) => (b.misses > 0) - (a.misses > 0) || !b.text - !a.text || age(b.checked_at) - age(a.checked_at));
 }
 
-export async function scrape({ db, http, boards, maxChecks = 400, kind = "scrape", log = () => {}, now = () => new Date() }) {
+export async function scrape({ db, http, boards, maxChecks = 400, maxNew, kind = "scrape", log = () => {}, now = () => new Date() }) {
   const runId = await startRun(db, kind);
   const at = now().toISOString();
   const today = at.slice(0, 10);
@@ -114,7 +140,7 @@ export async function scrape({ db, http, boards, maxChecks = 400, kind = "scrape
     const idByUrl = new Map([...jobs.values()].map((j) => [j.url, j.id]));
 
     log(`Reading ${boards.length} of ${BOARDS.length} boards`);
-    const results = await readBoards(boards, http, { log });
+    const results = await readBoards(boards, http, { log, known: new Set(idByUrl.keys()), maxNew });
 
     const listedIds = new Set();
     const added = [], rejected = [];
@@ -126,13 +152,14 @@ export async function scrape({ db, http, boards, maxChecks = 400, kind = "scrape
         let job = jobs.get(id);
         if (!job) {
           const v = assess(raw);
-          if (!v.usable) { rejected.push(`${raw.company}: ${raw.title} (${v.problems.join("; ")})`); continue; }
+          // From a job board it is stored anyway, hidden, so it is not opened again.
+          if (!v.usable && !jobBoardOf(raw.url)) { rejected.push(`${raw.company}: ${raw.title} (${v.problems.join("; ")})`); continue; }
           job = { id, company: raw.company, first_seen: today, state: "unconfirmed", misses: 0 };
           jobs.set(id, job);
           added.push(job);
         }
         Object.assign(job, { title: raw.title.trim(), url: raw.url, board: r.key, location: raw.location || job.location || null, posted_at: job.posted_at || raw.posted_at });
-        setText(job, raw.description, null, at);
+        setText(job, raw.description, raw.meta || null, at);
         listedIds.add(id);
       }
     }
@@ -144,6 +171,7 @@ export async function scrape({ db, http, boards, maxChecks = 400, kind = "scrape
       else if (job.state !== "closed" && readInFull.has(job.board)) job.misses = (job.misses || 0) + 1;
       regate(job);
     }
+    const duplicates = hideDuplicates([...jobs.values()]);
 
     const queue = toCheck([...jobs.values()], { listedIds, at }).slice(0, maxChecks);
     log(`Checking ${queue.length} postings one by one`);
@@ -152,8 +180,11 @@ export async function scrape({ db, http, boards, maxChecks = 400, kind = "scrape
     const newlyClosed = [], reopened = [];
     const checkTally = { open: 0, closed: 0, unconfirmed: 0 };
     for (const job of jobs.values()) {
-      const check = checks.get(job.id) || null;
       const listed = listedIds.has(job.id);
+      let check = checks.get(job.id) || null;
+      // The board listed it minutes ago. One failed lookup on the same platform
+      // does not outweigh that; a careers page saying "filled" does.
+      if (listed && check?.state === "closed" && check.source !== "careers page") check = null;
       if (check) {
         checkTally[check.state]++;
         job.checked_at = at;
@@ -186,7 +217,8 @@ export async function scrape({ db, http, boards, maxChecks = 400, kind = "scrape
       sites_refusing: http.refusingHosts?.() || [],
       requests: http.stats?.requests ?? null,
       jobs_total: jobs.size, states,
-      added: added.map((j) => `${j.company}: ${j.title}`),
+      duplicates,
+      added: added.filter((j) => !j.gated_reason).map((j) => `${j.company}: ${j.title}`),
       rejected_count: rejected.length, rejected: rejected.slice(0, 40),
       checked: checks.size, check_results: checkTally,
       newly_closed: newlyClosed, reopened, reposts: Object.keys(reposts).length,

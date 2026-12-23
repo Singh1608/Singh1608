@@ -8,6 +8,7 @@
 // posting counts as unconfirmed: Workday pages always answer 200, even for jobs
 // that are gone, and the old build recorded all 187 of them as live every night.
 
+import { formQuestions } from "../scoring/eligibility.js";
 import { isoDate, plainText, MAX_TEXT } from "../text.js";
 
 const open = (source, extra = {}) => ({ state: "open", source, ...extra });
@@ -20,8 +21,8 @@ const modeOf = (v) => MODES[String(v || "").toLowerCase()] || null;
 async function greenhouse(u, http) {
   const m = u.pathname.match(/^\/([^/]+)\/jobs\/(\d+)/);
   if (!m) return null;
-  const d = await http.json(`https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs/${m[2]}?pay_transparency=true`);
-  return open("Greenhouse", { posted_at: isoDate(d.first_published), text: plainText(d.content), meta: { salary: (d.pay_input_ranges || []).length > 0 } });
+  const d = await http.json(`https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs/${m[2]}?pay_transparency=true&questions=true`);
+  return open("Greenhouse", { posted_at: isoDate(d.first_published), text: plainText(d.content), meta: { salary: (d.pay_input_ranges || []).length > 0, form: formQuestions((d.questions || []).map((q) => q.label)) } });
 }
 
 async function lever(u, http) {

@@ -4,6 +4,7 @@
 import { categorize } from "./scoring/category.js";
 import { bandOf, scoreRole } from "./scoring/headhunter.js";
 import { atsMatch } from "./scoring/ats.js";
+import { companyKey, jobBoardOf } from "./jobboards.js";
 import { normTitle } from "./scrape.js";
 import { latestScores, loadJobs } from "./store.js";
 
@@ -31,7 +32,8 @@ export function placeOf(job) {
 //   unread    promising on the automatic estimate, full posting not scored yet
 //   stretch   head-hunted, STRETCH
 //   low       head-hunted SKIP, or a low estimate
-//   excluded  needs a language he does not speak, or marked EXCLUDED
+//   excluded  needs a language he does not speak, only takes people already in
+//             Poland, or marked EXCLUDED
 //   closed    no longer open
 function groupOf({ job, deep, auto }) {
   if (job.state === "closed" || deep?.verdict === "CLOSED") return "closed";
@@ -59,6 +61,11 @@ export function buildView(jobs, scores, now = Date.now()) {
       gap: deep?.gap || null,
       stale_score: !!(deep && job.text_hash && deep.text_hash && deep.text_hash !== job.text_hash),
       excluded: auto.excluded,
+      via: jobBoardOf(job.url),
+      apply_url: job.meta?.apply_url || null,
+      permit: job.features?.eligibility?.permit || job.features?.form?.permit || null,
+      asks_location: job.features?.form?.location || null,
+      welcome: job.features?.eligibility?.welcome || null,
       place: placeOf(job),
       category: categorize(job.title),
       state: job.state, state_source: job.state_source, state_reason: job.state_reason,
@@ -80,12 +87,12 @@ export function buildView(jobs, scores, now = Date.now()) {
   const twins = new Map(), perCompany = new Map();
   for (const r of roles) {
     if (r.group === "closed" || r.group === "excluded" || r.group === "low") continue;
-    const k = `${r.company}|${normTitle(r.title)}`;
+    const who = companyKey(r.company), k = `${who}|${normTitle(r.title)}`;
     if (twins.has(k)) { twins.get(k).similar++; r.held_back = "same title as a role above"; continue; }
     twins.set(k, r);
-    const n = perCompany.get(r.company) || 0;
+    const n = perCompany.get(who) || 0;
     if (n >= MAX_PER_COMPANY) r.held_back = `beyond the best ${MAX_PER_COMPANY} at ${r.company}`;
-    else perCompany.set(r.company, n + 1);
+    else perCompany.set(who, n + 1);
   }
   return roles;
 }
@@ -98,6 +105,7 @@ export async function loadView(db, { withText = false } = {}) {
 const LIST_FIELDS = [
   "id", "company", "title", "url", "group", "score", "score_kind", "band", "verdict", "gap", "stale_score", "excluded", "place", "category",
   "state", "state_source", "state_reason", "confirmed_at", "closed_at", "first_seen", "posted_at", "age_days", "similar", "held_back",
+  "via", "apply_url", "permit", "asks_location", "welcome",
 ];
 export const listItem = (r) => Object.fromEntries(LIST_FIELDS.filter((k) => r[k] !== null && r[k] !== false && r[k] !== 0 && r[k] !== undefined).map((k) => [k, r[k]]));
 

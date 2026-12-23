@@ -14,7 +14,11 @@
 // To add one: `pipeline probe --candidates` tries src/candidates.js and says
 // which work; move those here.
 
+import { JOB_BOARDS } from "./jobboards.js";
+
 export const BOARDS = [
+  // Job boards, many employers each. See jobboards.js.
+  ...JOB_BOARDS,
   // greenhouse
   { name: "Capco", platform: "greenhouse", tier: "core", slug: "capco" },
   { name: "Xebia", platform: "greenhouse", tier: "core", slug: "xebiacee" },
