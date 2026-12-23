@@ -18,11 +18,11 @@ test("every failure says what it was, instead of looking like an empty board", a
   assert.equal(await kind(http.json("https://f.com/422")), "bad_data");
 });
 
-test("a 429 waits as long as the site asks, then succeeds", async () => {
+test("a 429 pauses the platform, then the request succeeds", async () => {
   let n = 0;
   const { http, elapsed } = fakeNet({ "https://x.com/j": () => (++n === 1 ? { status: 429, headers: { "retry-after": "7" } } : { body: { ok: 1 } }) });
   assert.deepEqual(await http.json("https://x.com/j"), { ok: 1 });
-  assert.ok(elapsed() >= 7000);
+  assert.ok(elapsed() >= 30_000);
   assert.equal(http.stats.retries, 1);
 });
 
@@ -32,7 +32,7 @@ test("a 403 is not retried", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("Workday tenants share one lane: spaced out, two at a time", async () => {
+test("Workday tenants share one lane: spaced out, one at a time", async () => {
   let active = 0, most = 0;
   const http = createHttp({
     fetch: async (url) => {
@@ -44,7 +44,7 @@ test("Workday tenants share one lane: spaced out, two at a time", async () => {
     sleep: async () => {}, now: () => 0,
   });
   await Promise.all(Array.from({ length: 12 }, (_, i) => http.json(`https://t${i}.wd1.myworkdayjobs.com/x`)));
-  assert.equal(most, 2);
+  assert.equal(most, 1);
 });
 
 test("a platform that refuses several employers in a row is left alone", async () => {
@@ -65,4 +65,26 @@ test("requests identify themselves honestly", async () => {
   const { http, calls } = fakeNet({ "https://x.com/j": { body: {} } });
   await http.json("https://x.com/j");
   assert.match(calls[0].init.headers["user-agent"], /^poland-role-pipeline/);
+});
+
+test("a longer wait asked for by the site is respected", async () => {
+  let n = 0;
+  const { http, elapsed } = fakeNet({ "https://x.com/j": () => (++n === 1 ? { status: 429, headers: { "retry-after": "90" } } : { body: {} }) });
+  await http.json("https://x.com/j");
+  assert.ok(elapsed() >= 90_000);
+});
+
+test("while Workday says 429, no other Workday employer is asked; it closes if waiting does not help", async () => {
+  const { http, calls, elapsed } = fakeNet({ "https://*": { status: 429 } });
+  const kinds = await Promise.all(Array.from({ length: 30 }, (_, i) => kind(http.json(`https://t${i}.wd1.myworkdayjobs.com/x`))));
+  assert.ok(calls.length <= 6, `${calls.length} requests`);
+  assert.ok(elapsed() >= 450_000);
+  assert.ok(kinds.every((k) => k === "refused" || k === "skipped"));
+});
+
+test("the run stops sending when its time is up", async () => {
+  const { http } = fakeNet({ "https://*": { body: {} } }, { budgetMs: 12_000 });
+  const kinds = [];
+  for (let i = 0; i < 8; i++) kinds.push(await kind(http.json("https://a.wd1.myworkdayjobs.com/x")));
+  assert.deepEqual([kinds[0], kinds.at(-1)], ["ok", "skipped"]);
 });

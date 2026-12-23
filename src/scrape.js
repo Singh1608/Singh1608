@@ -13,8 +13,8 @@
 import { createHash } from "node:crypto";
 import { READERS } from "./platforms/readers.js";
 import { checkPosting } from "./platforms/posting.js";
-import { BOARDS, boardKey, WATCHED } from "./boards.js";
-import { jobId, keep } from "./filters.js";
+import { BOARDS, boardKey } from "./boards.js";
+import { jobId, keep, matchesLocation } from "./filters.js";
 import { assess, explain } from "./scoring/fit.js";
 import { extractFeatures } from "./scoring/headhunter.js";
 import { similarity } from "./text.js";
@@ -37,8 +37,9 @@ export async function readBoards(boards, http, { log = () => {}, now = Date.now 
     try {
       const { jobs, complete } = await READERS[b.platform](b, http);
       const kept = jobs.filter((j) => j.url && j.title && keep(j));
+      const others = jobs.filter((j) => !kept.includes(j) && matchesLocation(j.location)).slice(0, 3).map((j) => j.title);
       log(`ok       ${base.key}: ${jobs.length} read, ${kept.length} kept${complete ? "" : " (partial list)"}`);
-      return { ...base, outcome: "ok", complete, jobs: kept, fetched: jobs.length, kept: kept.length, ms: now() - t0 };
+      return { ...base, outcome: "ok", complete, jobs: kept, others, fetched: jobs.length, kept: kept.length, ms: now() - t0 };
     } catch (err) {
       const outcome = err.kind || "error";
       log(`${outcome.padEnd(8)} ${base.key}: ${err.message}`);
@@ -101,16 +102,16 @@ export function toCheck(jobs, { listedIds, at }) {
     .sort((a, b) => (b.misses > 0) - (a.misses > 0) || !b.text - !a.text || age(b.checked_at) - age(a.checked_at));
 }
 
-export async function scrape({ db, http, boards, watched = WATCHED, maxChecks = 400, log = () => {}, now = () => new Date() }) {
+export async function scrape({ db, http, boards, maxChecks = 400, log = () => {}, now = () => new Date() }) {
   const runId = await startRun(db, "scrape");
   const at = now().toISOString();
   const today = at.slice(0, 10);
   try {
     const jobs = new Map((await loadJobs(db, { withText: true })).map((j) => [j.id, j]));
     const scores = await latestScores(db);
-    for (const w of watched) {
-      if (!jobs.has(w.id)) jobs.set(w.id, { ...w, board: "watched", first_seen: today, state: "unconfirmed", misses: 0 });
-    }
+    // Some stored roles have an id that was not made from their link. Matching
+    // on the link as well keeps their score and history.
+    const idByUrl = new Map([...jobs.values()].map((j) => [j.url, j.id]));
 
     log(`Reading ${boards.length} of ${BOARDS.length} boards`);
     const results = await readBoards(boards, http, { log });
@@ -119,7 +120,7 @@ export async function scrape({ db, http, boards, watched = WATCHED, maxChecks = 
     const added = [], rejected = [];
     for (const r of results) {
       for (const raw of r.jobs) {
-        const id = jobId(raw.company, raw.url);
+        const id = idByUrl.get(raw.url) || jobId(raw.company, raw.url);
         let job = jobs.get(id);
         if (!job) {
           const v = assess(raw);

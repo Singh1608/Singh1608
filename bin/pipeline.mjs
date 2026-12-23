@@ -128,17 +128,16 @@ const COMMANDS = {
   async probe(o) {
     const { readBoards } = await import("../src/scrape.js");
     const { CANDIDATES } = await import("../src/candidates.js");
-    const { matchesLocation } = await import("../src/filters.js");
     const boards = o.candidates ? CANDIDATES : pickBoards(o);
     const http = createHttp();
     const t0 = Date.now();
     const results = await readBoards(boards, http, { log });
     const rows = results.map((r) => ({
       board: r.key, outcome: r.outcome, http_status: r.http_status ?? null, fetched: r.fetched, kept: r.kept, complete: r.complete, seconds: Math.round(r.ms / 1000),
-      detail: r.detail ?? null, sample: r.jobs.filter((j) => matchesLocation(j.location)).slice(0, 2).map((j) => `${j.title} (${j.location.slice(0, 60)})`),
+      detail: r.detail ?? null, kept_titles: r.jobs.slice(0, 5).map((j) => j.title), left_out: r.others || [],
     }));
     const okay = rows.filter((r) => r.outcome === "ok");
-    const line = `${okay.length} of ${rows.length} boards answered in ${Math.round((Date.now() - t0) / 1000)}s, ${http.stats.requests} requests, ${http.stats.retries} retries`;
+    const line = `${okay.length} of ${rows.length} boards answered in ${Math.round((Date.now() - t0) / 1000)}s, ${http.stats.requests} requests, ${http.stats.retries} retries, ${http.stats.pauses} pauses`;
     if (o.github) {
       const by = {};
       for (const r of rows) {
@@ -150,6 +149,8 @@ const COMMANDS = {
       const bad = rows.filter((r) => r.outcome !== "ok");
       for (let i = 0; i < bad.length && i < 90; i += 30) annotate("notice", `Failing boards ${i + 1}`, bad.slice(i, i + 30).map((r) => `${r.board} | ${r.detail}`));
       annotate("notice", "Boards that answered", okay.map((r) => `${r.board} ${r.fetched}/${r.kept}${r.complete ? "" : " partial"}`));
+      const none = okay.filter((r) => r.fetched && !r.kept && r.left_out.length);
+      annotate("notice", "Poland roles, none kept", none.map((r) => `${r.board}: ${r.left_out.join(" / ")}`));
       githubSummary(`## Probe\n\n${line}\n\n| Board | Outcome | Read | Kept | Detail |\n|---|---|---|---|---|\n${rows.map((r) => `| ${cell(r.board)} | ${r.outcome} | ${r.fetched} | ${r.kept} | ${cell(r.detail)} |`).join("\n")}`);
     }
     emit(o, { summary: line, boards: rows },
@@ -163,7 +164,7 @@ const COMMANDS = {
     const s = await withDb(async (db) => {
       await migrate(db);
       if (o["first-import"] && !(await db.query("select 1 from jobs limit 1")).rows.length) log(importLine(await importLegacy(db, o.from)));
-      return scrape({ db, http: createHttp(), boards, log, ...(maxChecks === undefined ? {} : { maxChecks }) });
+      return scrape({ db, http: createHttp({ budgetMs: 75 * 60_000 }), boards, log, ...(maxChecks === undefined ? {} : { maxChecks }) });
     });
     const text = [
       `${s.boards_ok} of ${s.boards_read} boards read (${s.boards_total} in total)`,

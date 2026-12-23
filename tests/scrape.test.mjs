@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { checkPosting } from "../src/platforms/posting.js";
 import { carryScores, decideState, scrape } from "../src/scrape.js";
-import { addScores, latestScores, loadJob, loadJobs, track, loadTracking, lastRun, boardHealth } from "../src/store.js";
+import { addScores, latestScores, saveJobs, loadJob, loadJobs, track, loadTracking, lastRun, boardHealth } from "../src/store.js";
 import { jobId } from "../src/filters.js";
 import { shortlist } from "../src/headhunt.js";
 import { statusOf } from "../src/status.js";
@@ -62,7 +62,7 @@ test("a full week: found, confirmed, missing, closed, listed again", async () =>
   let list = [ghJob(1), ghJob(2, "Transformation Consultant")];
   const page = { status: 200, body: posting() };
   const net = () => fakeNet({ [GH]: () => ({ body: { jobs: list } }), "https://boards-api.greenhouse.io/v1/boards/capco/jobs/*": { status: 503 }, "https://job-boards.greenhouse.io/*": page });
-  const run = (n) => scrape({ db, http: net().http, boards: [CAPCO], watched: [], now: night(n) });
+  const run = (n) => scrape({ db, http: net().http, boards: [CAPCO], now: night(n) });
 
   let r = await run(0);
   assert.equal(r.added.length, 2);
@@ -101,14 +101,14 @@ test("a refusing platform leaves its roles unconfirmed, never closed, and the ru
     [api]: { body: { total: 1, jobPostings: [{ title: "Senior Business Analyst", externalPath: "/job/Warsaw/BA_1", postedOn: "Posted Today" }] } },
     [detail]: { body: { jobPostingInfo: { startDate: "2026-12-01", jobDescription: posting() } } },
   });
-  let r = await scrape({ db, http: ok.http, boards: [CITI, CAPCO], watched: [], now: night(0) });
+  let r = await scrape({ db, http: ok.http, boards: [CITI, CAPCO], now: night(0) });
   assert.equal(r.boards_ok, 1);
   let [job] = await loadJobs(db, { withText: true });
   assert.equal(job.state, "open");
   assert.ok(job.text.length > 400, "text read from the posting itself");
   assert.equal(job.posted_at.slice(0, 10), "2026-12-01", "the real date replaces 'Posted Today'");
 
-  for (const n of [1, 2, 3, 4]) r = await scrape({ db, http: fakeNet({ "https://*": { status: 403 } }).http, boards: [CITI, CAPCO], watched: [], now: night(n) });
+  for (const n of [1, 2, 3, 4]) r = await scrape({ db, http: fakeNet({ "https://*": { status: 403 } }).http, boards: [CITI, CAPCO], now: night(n) });
   [job] = await loadJobs(db);
   assert.equal(job.state, "unconfirmed");
   assert.equal(job.misses, 0);
@@ -123,15 +123,15 @@ test("a partial list never counts against a role", async () => {
   const db = await testDb();
   const feed = (n, from) => ({ body: `<rss>${Array.from({ length: n }, (_, i) => `<item><title>PMO Consultant ${from + i}</title><link>https://careers.gft.com/jobs/${from + i}-x</link><tt:city>Warsaw</tt:city><description>${posting()}</description></item>`).join("")}</rss>` });
   const B = { name: "GFT", platform: "teamtailor", tier: "core", host: "careers.gft.com" };
-  await scrape({ db, http: fakeNet({ "https://careers.gft.com/jobs.rss": feed(3, 1000) }).http, boards: [B], watched: [], now: night(0) });
-  const r = await scrape({ db, http: fakeNet({ "https://careers.gft.com/jobs.rss*": feed(100, 5000), "https://careers.gft.com/jobs/*": { status: 503 } }).http, boards: [B], watched: [], now: night(1) });
+  await scrape({ db, http: fakeNet({ "https://careers.gft.com/jobs.rss": feed(3, 1000) }).http, boards: [B], now: night(0) });
+  const r = await scrape({ db, http: fakeNet({ "https://careers.gft.com/jobs.rss*": feed(100, 5000), "https://careers.gft.com/jobs/*": { status: 503 } }).http, boards: [B], now: night(1) });
   assert.equal(r.boards_failed.length, 0);
   assert.ok((await loadJobs(db)).filter((j) => j.url.includes("/100")).every((j) => j.misses === 0));
 });
 
 test("page noise does not send a role back for scoring; a real change does", async () => {
   const db = await testDb();
-  const run = (content, n) => scrape({ db, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1, undefined, content)] } } }).http, boards: [CAPCO], watched: [], now: night(n) });
+  const run = (content, n) => scrape({ db, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1, undefined, content)] } } }).http, boards: [CAPCO], now: night(n) });
   await run(posting(), 0);
   const h = (await loadJob(db, ID(1))).text_hash;
   await run(`${posting()} Similar jobs: Tester`, 1);
@@ -142,7 +142,7 @@ test("page noise does not send a role back for scoring; a real change does", asy
 
 test("a role listed again under a new link keeps its score", async () => {
   const db = await testDb();
-  const run = (ids, n) => scrape({ db, http: fakeNet({ [GH]: { body: { jobs: ids.map((i) => ghJob(i)) } } }).http, boards: [CAPCO], watched: [], now: night(n) });
+  const run = (ids, n) => scrape({ db, http: fakeNet({ [GH]: { body: { jobs: ids.map((i) => ghJob(i)) } } }).http, boards: [CAPCO], now: night(n) });
   await run([1], 0);
   await addScores(db, { [ID(1)]: { score: 72, verdict: "APPLY + TAILOR", gap: "SQL", parts: {} } });
   const r = await run([2], 1);
@@ -180,7 +180,7 @@ test("tracking: fields change independently, and applying is dated", async () =>
 test("a crash mid-run is recorded as a failed run", async () => {
   const db = await testDb();
   const broken = { ...db, query: (sql, p) => (sql.startsWith("insert into jobs") ? Promise.reject(new Error("disk full")) : db.query(sql, p)) };
-  await assert.rejects(scrape({ db: broken, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1)] } } }).http, boards: [CAPCO], watched: [] }), /disk full/);
+  await assert.rejects(scrape({ db: broken, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1)] } } }).http, boards: [CAPCO] }), /disk full/);
   const run = await lastRun(db, "scrape");
   assert.deepEqual([run.ok, run.summary.error], [false, "disk full"]);
 });
@@ -188,10 +188,18 @@ test("a crash mid-run is recorded as a failed run", async () => {
 test("a score from the old build is adopted, not redone", async () => {
   const db = await testDb();
   await addScores(db, { [ID(1)]: { score: 60, verdict: "APPLY", text_hash: "old:abc" }, [ID(2)]: { score: 60, verdict: "APPLY" } });
-  await scrape({ db, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1), ghJob(2)] } } }).http, boards: [CAPCO], watched: [], now: night(0) });
+  await scrape({ db, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1), ghJob(2)] } } }).http, boards: [CAPCO], now: night(0) });
   const roles = Object.fromEntries((await shortlist(db)).roles.map((r) => [r.id, r]));
   const s = await latestScores(db);
   assert.equal(s.get(ID(1)).text_hash, (await loadJob(db, ID(1))).text_hash);
   assert.equal(s.get(ID(2)).text_hash, null);
   for (const r of Object.values(roles)) assert.equal(r.needs_scoring, r.id === ID(2));
+});
+
+test("a stored role with an old-style id is matched by its link", async () => {
+  const db = await testDb();
+  await saveJobs(db, [{ id: "url-old", company: "Capco", title: "BA", url: ghJob(1).absolute_url }]);
+  const r = await scrape({ db, http: fakeNet({ [GH]: { body: { jobs: [ghJob(1)] } } }).http, boards: [CAPCO], now: night(0) });
+  assert.equal(r.added.length, 0);
+  assert.equal((await loadJob(db, "url-old")).state, "open");
 });

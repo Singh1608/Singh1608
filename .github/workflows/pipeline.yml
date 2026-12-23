@@ -30,11 +30,12 @@ jobs:
       - run: npm test
 
   # Reads the boards and reports what each answered. Saves nothing and needs no
-  # database. On a push it runs only when the commit message asks for it.
+  # database. On a push it runs only when the commit message asks for it, with
+  # [probe], or [probe workday] for one platform.
   probe:
     if: >-
       startsWith(inputs.task, 'probe') ||
-      (github.event_name == 'push' && contains(github.event.head_commit.message, '[probe]'))
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[probe'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -44,15 +45,19 @@ jobs:
       - run: npm ci --omit=dev
       - name: Boards in use
         if: inputs.task != 'probe candidates'
-        run: node bin/pipeline.mjs probe --all --github
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          platform=$(printf '%s' "$MESSAGE" | grep -oE '\[probe [a-z]+\]' | head -1 | sed -E 's/\[probe ([a-z]+)\]/\1/')
+          node bin/pipeline.mjs probe --github $(if [ -n "$platform" ]; then echo --platform "$platform"; else echo --all; fi)
       - name: Candidates
-        if: inputs.task != 'probe every board'
+        if: inputs.task == 'probe candidates' || contains(github.event.head_commit.message, '[probe]')
         run: node bin/pipeline.mjs probe --candidates --github
 
   scrape:
     if: github.event_name == 'schedule' || startsWith(inputs.task, 'scrape')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     concurrency: { group: scrape, cancel-in-progress: false }
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}

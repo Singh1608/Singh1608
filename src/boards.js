@@ -5,9 +5,10 @@
 //   wide  read one night in four: employers with Poland offices in industries
 //         far from his record (pharma, manufacturing, games ...)
 //
-// The old build read all 169 every night, and 54 of those are on Workday, which
-// answered by refusing most of them, Citi and State Street included. Reading
-// fewer boards a night leaves room for the ones that matter.
+// The old build read all 169 every night. 54 of those are on Workday, which
+// answers HTTP 429 (too many requests) after a handful, so Citi, PwC and State
+// Street went unread for weeks. Fewer boards a night, core first, leaves room
+// for the ones that matter.
 //
 // Every entry was read successfully by its platform reader before it was added.
 // To add one: `pipeline probe --candidates` tries src/candidates.js and says
@@ -27,7 +28,6 @@ export const BOARDS = [
   { name: "Asana", platform: "greenhouse", tier: "wide", slug: "asana" },
   { name: "Flix", platform: "greenhouse", tier: "core", slug: "flix" },
   { name: "Fluxon", platform: "greenhouse", tier: "wide", slug: "fluxon" },
-  { name: "GR8 Tech", platform: "greenhouse", tier: "wide", slug: "gr8tech" },
   { name: "N-iX", platform: "greenhouse", tier: "wide", slug: "nix" },
   { name: "OKX", platform: "greenhouse", tier: "core", slug: "okx" },
   { name: "project44", platform: "greenhouse", tier: "wide", slug: "project44" },
@@ -142,6 +142,7 @@ export const BOARDS = [
   { name: "Nokia", platform: "oracle", tier: "wide", host: "fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com", site: "CX_1" },
   { name: "Pearson", platform: "oracle", tier: "wide", host: "hccz.fa.em3.oraclecloud.com", site: "CX_2" },
   // phenom
+  { name: "BCG", platform: "phenom", tier: "core", host: "careers.bcg.com", base: "https://careers.bcg.com/global/en" },
   { name: "Ardagh Group", platform: "phenom", tier: "wide", host: "jobs.ardaghgroup.com", base: "https://jobs.ardaghgroup.com/global/en" },
   { name: "Bureau Veritas", platform: "phenom", tier: "wide", host: "jobs.bureauveritas.com", base: "https://jobs.bureauveritas.com/gb/en" },
   { name: "GSK", platform: "phenom", tier: "wide", host: "jobs.gsk.com", base: "https://jobs.gsk.com/gb/en" },
@@ -157,6 +158,7 @@ export const BOARDS = [
   { name: "MGID", platform: "recruitee", tier: "wide", slug: "mgid" },
   { name: "SkyCell", platform: "recruitee", tier: "core", slug: "skycellag" },
   // successfactors
+  { name: "EY", platform: "successfactors", tier: "core", host: "careers.ey.com", path: "/ey" },
   { name: "Alstom", platform: "successfactors", tier: "wide", host: "jobsearch.alstom.com" },
   { name: "GFT", platform: "successfactors", tier: "core", host: "jobs.gft.com" },
   { name: "Westinghouse Electric", platform: "successfactors", tier: "wide", host: "careers.westinghousenuclear.com" },
@@ -202,15 +204,6 @@ export const BOARDS = [
   { name: "Netguru", platform: "workable", tier: "core", slug: "netguru" },
 ];
 
-// Single postings worth tracking at employers whose boards cannot be read.
-// The id is fixed because a stored score is attached to it.
-export const WATCHED = [
-  {
-    id: "url-acb06c7cab", company: "EY", title: "Technology Strategy & Transformation Consultant", location: "Warsaw, Poland",
-    url: "https://careers.ey.com/ey/job/Warszawa-Technology-Strategy&Transformation-Consultant-00-124/1371182333/",
-  },
-];
-
 export const boardKey = (b) => `${b.platform}:${b.name}`;
 
 const WIDE_EVERY = 4;
@@ -224,9 +217,11 @@ function slot(key) {
 // read exactly once every four days and the load is spread evenly.
 export function boardsFor(date = new Date(), { all = false, platform = null, name = null } = {}) {
   const day = Math.floor(date.getTime() / 86_400_000);
-  return BOARDS.filter((b) => {
+  const picked = BOARDS.filter((b) => {
     if (platform && b.platform !== platform) return false;
     if (name) return b.name.toLowerCase().includes(name.toLowerCase());
     return all || platform || b.tier === "core" || slot(boardKey(b)) === day % WIDE_EVERY;
   });
+  // Core first, so if a platform cuts the run short it is the others that miss out.
+  return picked.sort((a, b) => (b.tier === "core") - (a.tier === "core"));
 }
