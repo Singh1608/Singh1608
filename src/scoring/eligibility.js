@@ -53,8 +53,9 @@ const PERMIT = [
   re(`\\b(?:open(?:ed)?|only|suitable)\\b[^.]{0,20}\\b${PEOPLE}\\s+${PLACED}\\s+(?:in|within)\\s+(?:the\\s+)?(?:europe|eu\\b)`),
   re("\\bcitizenship of an? (?:eu|european)|\\b(?:eu|european union) citizen(?:s|ship)?\\b"),
 ];
-// Card schemes, project sponsors and sponsored courses are not immigration.
-const NOT_IMMIGRATION = /\b(?:mastercard|card scheme|chargeback|bin sponsor|project sponsor|executive sponsor|programme sponsor|program sponsor|sponsored (?:training|course|conference))\b/i;
+// Card schemes, project sponsors and sponsored courses are not immigration,
+// American visas are not his concern, and a heading ("Right to work:") says nothing yet.
+const NOT_IMMIGRATION = /:$|\bin the (?:u\.s\.|us\b|united states)|\b(?:mastercard|card scheme|chargeback|bin sponsor|project sponsor|executive sponsor|programme sponsor|program sponsor|sponsored (?:training|course|conference))\b/i;
 
 const WELCOME = [
   /\bvisa (?:and relocation )?(?:sponsorship|support)\s+(?:is\s+)?(?:provided|available|offered|included)\b/i,

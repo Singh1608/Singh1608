@@ -82,6 +82,8 @@ test("work permits and visas", () => {
     "Knowledge of Visa and Mastercard rules and requirements.",
     "building strong, trust-based relationships with clients, sponsors, and key internal stakeholders,",
     "Our client is a UK-based fintech and a principal member of both Visa and Mastercard.",
+    "We are unable to sponsor or take over sponsorship of employment visas in the U.S.",
+    "Eligibility to work in Europe:",
     "You may also be eligible for additional forms of compensation, including sales incentives.",
     "We do sponsor and take over sponsorship of employment visas for this role.",
   ]) assert.equal(permit(s), null, s);
