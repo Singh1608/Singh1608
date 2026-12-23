@@ -33,10 +33,16 @@ const PROOF_DAYS = 3;
 // own board listed it, or the daily check read the posting. Otherwise the
 // reason it cannot be called open. "We could not check" used to count as live,
 // which is how dead links stayed on the page.
+const time = (s) => Date.parse(s || "") || 0;
+const lastProof = (job, check) => Math.max(time(job.on_board_at), time(provenOpenAt(check, job.url)));
+
+// The employer's board answered and the role was not on it. Some boards hand
+// out only their first hundred roles, so a check that read the posting since
+// then counts for more. Worked out on each read, so a role can come back.
+export const droppedByBoard = (job, check) => time(job.off_board_at) > lastProof(job, check);
+
 export function notConfirmed(job, check, now = Date.now()) {
-  const time = (s) => Date.parse(s || "") || 0;
-  const proof = Math.max(time(job.on_board_at), time(provenOpenAt(check, job.url)));
-  if (time(job.off_board_at) > proof) return "no longer on the employer's job board";
+  const proof = lastProof(job, check);
   if (proof && now - proof <= PROOF_DAYS * 86_400_000) return null;
   if (check?.method === "workday-api") return "Workday blocks automatic checks";
   return "the employer's site did not let us check it";
@@ -92,7 +98,9 @@ export async function feedView() {
         ? { reason: refreshReason(j), since: j.checked_at || j.last_seen || null, by: "refresh" }
         : deep[j.id]?.verdict === "CLOSED"
           ? { reason: "found closed by the morning head-hunt", since: (deep[j.id].scored_at || "").slice(0, 10) || null, by: "head-hunt" }
-          : null;
+          : droppedByBoard(j, check)
+            ? { reason: "no longer on the employer's job board", since: j.off_board_at.slice(0, 10), by: "refresh" }
+            : null;
     const unconfirmed = closed ? null : notConfirmed(j, check, now);
     // Head Hunter score out of 100. Scored from the posting text the daily
     // check stored, or from the title alone until the first check has run.

@@ -219,9 +219,9 @@ check("a link that merely answers is no proof", !!j.unconfirmed && !j.actionable
 j = await view({ on_board_at: days(4) });
 check("proof runs out after 3 days", !!j.unconfirmed);
 j = await view({ on_board_at: days(1), off_board_at: days(0) });
-check("dropped by the board after it was last listed -> not confirmed", /job board/.test(j.unconfirmed));
+check("dropped by the board after it was last listed -> closed", /job board/.test(j.closed?.reason) && !j.actionable);
 j = await view({ on_board_at: undefined, off_board_at: days(0.1) }, { state: "open", method: "smartrecruiters-api", checked_at: days(0), confirmed_at: days(0) });
-check("a check that read the posting outweighs a cut-off board list", j.unconfirmed === null && j.actionable);
+check("a check that read the posting outweighs a cut-off board list", !j.closed && j.unconfirmed === null && j.actionable);
 j = await view({ on_board_at: undefined }, { state: "open", method: "page", checked_at: days(0), features: { has_text: false } });
 check("an old 'open' from an empty page is not proof", !!j.unconfirmed);
 j = await view({ on_board_at: undefined }, { state: "unknown", method: "workday-api", checked_at: days(0), confirmed_at: days(1) });

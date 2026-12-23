@@ -199,7 +199,7 @@ export default async function handler(req, res) {
     if (!answered.has(job.company)) continue; // board silent; verdict unknown
     // Recorded on its own, and not as live = false: the link check below sees
     // a 200 from a page that has lost its job and used to set it live again.
-    // The page treats the role as not confirmed until a check proves it open.
+    // The page shows the role as closed until a check proves it open.
     if (!job.off_board_at) {
       job.off_board_at = startedAt;
       job.last_seen = job.last_seen ?? job.found_at ?? null;
