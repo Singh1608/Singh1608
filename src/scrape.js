@@ -102,8 +102,8 @@ export function toCheck(jobs, { listedIds, at }) {
     .sort((a, b) => (b.misses > 0) - (a.misses > 0) || !b.text - !a.text || age(b.checked_at) - age(a.checked_at));
 }
 
-export async function scrape({ db, http, boards, maxChecks = 400, log = () => {}, now = () => new Date() }) {
-  const runId = await startRun(db, "scrape");
+export async function scrape({ db, http, boards, maxChecks = 400, kind = "scrape", log = () => {}, now = () => new Date() }) {
+  const runId = await startRun(db, kind);
   const at = now().toISOString();
   const today = at.slice(0, 10);
   try {

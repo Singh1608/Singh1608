@@ -164,7 +164,9 @@ const COMMANDS = {
     const s = await withDb(async (db) => {
       await migrate(db);
       if (o["first-import"] && !(await db.query("select 1 from jobs limit 1")).rows.length) log(importLine(await importLegacy(db, o.from)));
-      return scrape({ db, http: createHttp({ budgetMs: 75 * 60_000 }), boards, log, ...(maxChecks === undefined ? {} : { maxChecks }) });
+      return scrape({ db, http: createHttp({ budgetMs: 75 * 60_000 }), boards, log,
+        // Only a full run says whether the nightly scrape is healthy.
+        kind: o.board || o.platform ? "scrape-part" : "scrape", ...(maxChecks === undefined ? {} : { maxChecks }) });
     });
     const text = [
       `${s.boards_ok} of ${s.boards_read} boards read (${s.boards_total} in total)`,
