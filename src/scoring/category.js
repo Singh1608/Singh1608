@@ -42,8 +42,8 @@ const RULES = [
   // Markets and fund-operations roles (State Street, capital markets
   // consulting) sit here too: the work is finance, whatever the job family.
   ["finance", /\b(finance|financial(?! (services|crime|institutions?))|cfo|fp&a|controlling|controllership|controller|accounting|accountant|product control|valuations?|treasury|tax|audit|capital markets|investments?|portfolio|middle office|back office|nav|funds?|cash services|corporate actions|shareholder services|custody|asset management)\b/i],
-  ["strategy", /(\bstrateg(y|ic|ist)|strategy&|\bmanagement consult(ant|ing)\b|\bbusiness consult(ant|ing)\b|\bchief of staff\b)/i],
-  ["transformation", /\b(transformation|reinvention|operating model|tom|organi[sz]ational design|org design|change management|operations|operational|coo|process (improvement|excellence)|continuous improvement|lean|six sigma|reorgani[sz]ation|procurement|customer (service|services|support|experience))\b/i],
+  ["strategy", /(\bstrateg(y|ic|ist)|strategy&|\bmanagement consult(ant|ing)\b|\bbusiness consult(ant|ing)\b|\bchief of staff\b|\boffice of the c[efo]o\b|\bgeneral manager\b)/i],
+  ["transformation", /\b(transformation|reinvention|operating model|tom|organi[sz]ational design|org design|change management|biz ?ops|ops|operations|operational|coo|process (improvement|excellence)|continuous improvement|lean|six sigma|reorgani[sz]ation|procurement|customer (service|services|support|experience))\b/i],
   ["tech", /(\.net\b|\b(data|database|analytics|reporting|ai|artificial intelligence|machine learning|ml|technology|technical|digital|industry x|it|itx|erp|sap|workday|oracle|salesforce|eloqua|crm|dynamics|pim|plm|eam|iot|cloud|iam|cyber|security|engineer|developer|architect|architecture|hadoop|gcp|aws|azure|automation|integration|implementation|solutions?|applications?|platforms?|test|testing|release|linux|python|java)\b)/i],
   ["ba", /\b(business analyst|business analysis|ba)\b/i],
 ];

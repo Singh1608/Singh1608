@@ -176,10 +176,10 @@ function levelFromYears(y) {
 
 // --- 3. domain -------------------------------------------------------------------
 
-const FS_COMPANY = /\b(capco|bank|banking|citi|citibank|goldman|ubs|ing|nordea|santander|mastercard|visa|revolut|wise|klarna|n26|adyen|sumup|hsbc|jp ?morgan|bnp|societe generale|soci[eé]t[eé] g[eé]n[eé]rale|credit suisse|deutsche bank|commerzbank|pekao|pko|mbank|millennium|state street|northern trust|bny|lombard|allianz|axa|generali|aviva|zurich|swiss re|munich re)\b/i;
+const FS_COMPANY = /\b(capco|bank|banking|citi|citibank|goldman|ubs|ing|nordea|santander|mastercard|visa|revolut|wise|klarna|payhawk|affirm|ebury|transfergo|capital\.com|payoneer|mollie|moss|paymentology|binance|blik|worldline|n26|adyen|sumup|hsbc|jp ?morgan|bnp|societe generale|soci[eé]t[eé] g[eé]n[eé]rale|credit suisse|deutsche bank|commerzbank|pekao|pko|mbank|millennium|state street|northern trust|bny|lombard|allianz|axa|generali|aviva|zurich|swiss re|munich re)\b/i;
 const FS_TEXT = /\b(banks?|banking|financial services|financial institutions?|payments?|capital markets|treasury|wholesale|insurance|insurers?|fintech|cards|asset management|wealth management|lending)\b/gi;
 const CORE_FUNCTION = /\b(strategy|strategic|transformation|operating model|finance transformation|cfo|pmo|programme|program management|process excellence|operational excellence|management consult\w*)\b/i;
-const NEAR_FUNCTION = /\b(business analy\w*|project manage\w*|change manage\w*|process)\b/i;
+const NEAR_FUNCTION = /\b(business analy\w*|project manage\w*|change manage\w*|process|biz ?ops|business op(?:eration)?s|operations manager|general manager|office of the c[efo]o)\b/i;
 // Titles for jobs that run a function rather than change it.
 const OFF_FUNCTION = /\b(operations (specialist|analyst|associate)|depositary|custody|fund account\w*|underwriter|developer|engineer|architect|administrator|support|accountant|auditor|sales|recruit\w*|expert)\b/i;
 

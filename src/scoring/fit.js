@@ -27,7 +27,7 @@ const FIRST_PARTY_ATS = [
   "bamboohr.com", "phenompeople.com", "brassring.com", "csod.com",
   // Added with the traced boards. "lever.co" covers the EU host
   // (jobs.eu.lever.co), which "jobs.lever.co" does not match.
-  "lever.co", "personio.com", "traffit.com", "breezy.hr", "pinpointhq.com",
+  "lever.co", "jobs.deel.com", "erecruiter.pl", "personio.com", "traffit.com", "breezy.hr", "pinpointhq.com",
 ];
 
 // Employer career domains that the company-name heuristic misses — short
@@ -127,6 +127,10 @@ const TITLE_SIGNALS = [
     pts: 4, why: "management/strategy consulting, which is his current title" },
   { re: /\b(strategy analyst|senior associate|corporate strategy|business strategy|commercial strategy|strategy (and|&) operations|corporate development|market entry|m&a|due diligence)\b/i,
     pts: 3, why: "strategy and corporate development — the Kazakhstan market-entry case is exactly this shape" },
+  { re: /\b(strategy (?:(?:and|&) )?(?:ops|manager|associate|lead)|(?:ops|operations) (?:and|&) strategy|strategic (?:operations|initiatives|projects|finance)|biz ?ops|business (?:ops|operations))\b/i,
+    pts: 3, why: "strategy and operations, the mix of work in the Group Head of Wholesale Banking's Office" },
+  { re: /\b(office of the c[efo]o|c[efo]o(?:['’]s)? office|staff to the c[efo]o|associate general manager|founder'?s'? associate)\b/i,
+    pts: 3, why: "working beside the person who runs the business, as in the current role" },
   { re: /\b(chief of staff|business management|business manager)\b/i,
     pts: 3, why: "chief-of-staff shape, matching the Group Head of Wholesale Banking's Office" },
   { re: /\b(senior consultant|consultant|consulting)\b/i,
@@ -135,6 +139,8 @@ const TITLE_SIGNALS = [
     pts: 2, why: "PMO / programme management, which he has run at both FAB and Al-Ghurair" },
   { re: /\b(process excellence|operational excellence|process improvement|continuous improvement|lean|six sigma|process (re)?design)\b/i,
     pts: 2, why: "process excellence — Lean Six Sigma plus the 31% Treasury process cut" },
+  { re: /\b(?:strategy|strategic|(?:operations|ops) (?:manager|lead)|business associate)\b/i,
+    pts: 2, why: "strategy or operations management" },
   { re: /\b(business analyst|business analysis|transformation analyst)\b/i,
     pts: 1, why: "business analysis" },
   { re: /\b(project manager|project management)\b/i,
@@ -148,7 +154,7 @@ export const CONSULTANCY = /\b(capco|deloitte|pwc|strategy&|ey|ernst|kpmg|accent
 // Financial services is where he screens best: four years of banking and
 // insurance-adjacent delivery is a differentiator there and irrelevant
 // elsewhere.
-export const FS_EMPLOYER = /\b(capco|bank|banking|citi|goldman|ubs|ing|nordea|santander|mastercard|visa|revolut|wise|klarna|n26|adyen|sumup|deloitte|pwc|ey|kpmg|accenture|bcg|bain|mckinsey|strategy&|oliver wyman|alvarez)\b/i;
+export const FS_EMPLOYER = /\b(capco|bank|banking|citi|goldman|ubs|ing|nordea|santander|mastercard|visa|revolut|wise|klarna|payhawk|affirm|ebury|transfergo|capital\.com|payoneer|mollie|moss|paymentology|binance|blik|worldline|n26|adyen|sumup|deloitte|pwc|ey|kpmg|accenture|bcg|bain|mckinsey|strategy&|oliver wyman|alvarez)\b/i;
 export const FS_ROLE = /\b(bank|banking|financial services|payments|capital markets|treasury|wholesale|insurance|fintech|cards)\b/i;
 
 // Industries where his four years read as irrelevant to a screener, however

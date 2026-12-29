@@ -39,7 +39,9 @@ export function jobBoardOf(url) {
 }
 
 const MAX_NEW = 400;
-const fits = (title) => matchesRole(title) && !excludedByTitle(title) && !requiresOtherLanguage(title);
+// A link names the employer, the title, the city and then a category ("-data").
+const beforeCity = (t) => t.replace(new RegExp(` (?:${CITY})\\b.*$`), "");
+const fits = (title, company = title) => matchesRole(company === title ? beforeCity(title) : title, company) && !excludedByTitle(title) && !requiresOtherLanguage(title);
 
 // --- one role, many links ------------------------------------------------------
 // These boards list a role once per city, each under its own link.
@@ -154,7 +156,7 @@ async function himalayas({ host }, http, { pages = 3 } = {}) {
       for (const j of d.jobs) {
         // An empty list means anywhere. Otherwise Poland has to be on it.
         const where = j.locationRestrictions || [];
-        if (!j.guid || !fits(j.title) || (where.length && !where.includes("Poland"))) continue;
+        if (!j.guid || !fits(j.title, j.companyName) || (where.length && !where.includes("Poland"))) continue;
         jobs.set(j.guid, {
           title: oneLine(j.title), company: oneLine(j.companyName), url: j.guid,
           location: where.length === 1 ? "Poland" : `Remote, Poland${where.length ? ` and ${where.length - 1} other countries` : " or anywhere"}`,

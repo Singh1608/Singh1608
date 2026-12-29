@@ -100,7 +100,10 @@ function regate(job) {
 // stay stored, so their pages are not opened again every night, but are not shown.
 export function hideDuplicates(jobs) {
   const own = (j) => (jobBoardOf(j.url) ? 1 : 0);
-  const applyKey = (u) => { try { const x = new URL(u); return `${x.hostname}${x.pathname}`.toLowerCase().replace(/\/(?:apply)?\/?$/, ""); } catch { return null; } };
+  const applyKey = (u) => { try { const x = new URL(u);
+    // On these sites the address is one page and the job is in the query.
+    const inQuery = /\.aspx$/i.test(x.pathname) ? [...x.searchParams].filter(([k]) => /^(?:oid|webid)$/i.test(k)).map(([, v]) => v).join() : "";
+    return `${x.hostname}${x.pathname}`.toLowerCase().replace(/\/(?:apply)?\/?$/, "") + inQuery; } catch { return null; } };
   const first = new Map();
   let hidden = 0;
   for (const j of [...jobs].filter((x) => x.state !== "closed" && !x.gated_reason).sort((a, b) => own(a) - own(b) || String(a.first_seen).localeCompare(String(b.first_seen)) || a.id.localeCompare(b.id))) {

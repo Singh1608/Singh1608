@@ -7,6 +7,7 @@
 // means nothing. Readers throw FetchProblem when the board cannot be read. They
 // never return an empty list to hide a failure.
 
+import { excludedByTitle, matchesLocation, matchesRole } from "../filters.js";
 import { FetchProblem } from "../http.js";
 import { decode, isoDate, joinLoc, oneLine, plainText } from "../text.js";
 
@@ -424,7 +425,105 @@ async function jobvite({ name, slug }, http) {
   return { jobs, complete: true };
 }
 
+// Bending Spoons' own site. One page carries every posting in full. No dates.
+async function bendingspoons({ name, host }, http) {
+  const url = `https://${host}/`;
+  const html = await http.text(url);
+  let list;
+  try { list = JSON.parse(html.match(/id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)[1]).props.pageProps.list; } catch { /* reported below */ }
+  expect(Array.isArray(list), url, "no list of jobs on the page");
+  const section = (title, items) => (items?.length ? `${title}\n${items.map((x) => (typeof x === "string" ? plainText(x) : `${x.title}: ${plainText(x.description)}`)).join("\n")}` : "");
+  return {
+    complete: true,
+    jobs: list.filter((j) => j.status === "active" && !j.isEvent).map((j) => ({
+      title: String(j.jobTitle || "").trim(), company: name, url: `https://${host}/positions/${j.id}`,
+      location: joinLoc((j.officeLocations || []).map((o) => o.title)),
+      description: [plainText(j.highLevelDescription), section("Responsibilities", j.responsibilities), section("Requirements", j.requirements), section("What we offer", j.sellingPoints)].filter(Boolean).join("\n"),
+      posted_at: null,
+    })),
+  };
+}
+
+// Deel publishes each employer's open jobs as a plain list for automated
+// readers, llms.txt. The text and date are on the posting's own page.
+async function deel({ name, slug }, http) {
+  const url = `https://jobs.deel.com/${slug}/llms.txt`;
+  const text = await http.text(url);
+  expect(/^## Open jobs/m.test(text), url, "not a Deel job list");
+  const jobs = [];
+  for (const m of text.matchAll(/^- \[(.+)\]\((https:\/\/jobs\.deel\.com\/[^)\s]+)\):\s*([^\n]*)/gm)) {
+    jobs.push({ title: decode(m[1]).trim(), company: name, url: m[2], location: m[3].split(" · ")[0].trim(), description: "", posted_at: null });
+  }
+  return { jobs, complete: true };
+}
+
+// Avature, ten a page, filtered by the site itself (`query`). The list has no
+// dates, so a role that fits is looked up in the site's own feed by its number.
+async function avature({ name, host, path, query }, http) {
+  const base = `https://${host}${path}/SearchJobs`;
+  const seen = new Map();
+  let complete = false;
+  for (let page = 0; page < 60; page++) {
+    const url = `${base}/?${query}&jobRecordsPerPage=10&jobOffset=${page * 10}`;
+    const html = await http.text(url);
+    const rows = html.split(/<article class="article article--result/).slice(1);
+    if (!page) expect(rows.length || /SearchJobs/.test(html), url, "not a search results page");
+    const before = seen.size;
+    for (const row of rows) {
+      const a = row.match(/href="([^"]+\/JobDetail\/[^"]*?\/(\d+))"[^>]*>([\s\S]*?)<\/a>/);
+      if (!a || seen.has(a[2])) continue;
+      const sub = row.match(/__subtitle[^>]*>\s*<span[^>]*>([\s\S]*?)<\/span>/);
+      seen.set(a[2], { title: oneLine(a[3]), company: name, url: a[1], location: oneLine(sub?.[1]), description: "", posted_at: null });
+    }
+    if (!rows.length) { complete = true; break; }
+    if (seen.size === before) break;
+  }
+  await Promise.all([...seen].map(async ([id, job]) => {
+    if (!matchesLocation(job.location) || !matchesRole(job.title, name) || excludedByTitle(job.title)) return;
+    try {
+      const xml = await http.text(`${base}/${id}/feed/`);
+      const item = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].find((m) => xmlTag(m[1], "link").endsWith(`/${id}`));
+      job.posted_at = item ? isoDate(xmlTag(item[1], "pubDate")) : null;
+    } catch { /* no date: it counts from the day it was found */ }
+  }));
+  return { jobs: [...seen.values()], complete };
+}
+
+// eRecruiter, the job list many Polish employers embed in their own page. `cfg`
+// is that list's number. A job in five cities is five offers: one is kept, in
+// Warsaw where there is one, and `urls` holds them all. No dates.
+async function erecruiter({ name, cfg }, http) {
+  const jobs = new Map(), urls = new Set();
+  let pages = 1, total = 0;
+  for (let page = 1; page <= pages && page <= 40; page++) {
+    const url = `https://skk.erecruiter.pl/GetHtml.ashx?cfg=${cfg}&${page === 1 ? "filters=all&grid=all" : `grid=rows&pn=${page}`}`;
+    const raw = await http.text(url);
+    let html = "";
+    try { html = JSON.parse(raw.trim().replace(/^\(/, "").replace(/\);?$/, "")).htm; } catch { /* reported below */ }
+    if (page === 1) expect(/skk_offers_tb/.test(html), url, "not an eRecruiter job list");
+    const count = html.match(/<tr[^>]*\btp='(\d+)'[^>]*\btr='(\d+)'/);
+    if (count) { pages = Number(count[1]); total = Number(count[2]); }
+    for (const row of html.split(/<tr /).slice(1)) {
+      const at = (k) => (row.match(new RegExp(`\\b${k}='([^']*)'`, "i")) || [])[1] || "";
+      const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => oneLine(m[1]));
+      if (at("skkResult") !== "offer" || !cells[0]) continue;
+      const link = `https://skk.erecruiter.pl/Offer.aspx?oid=${at("offerId")}&cfg=${cfg}&ejoId=${at("externalJobOfferId")}&ejorId=${at("externalJobOfferRegionId")}&comId=${at("comId")}`;
+      if (urls.has(link)) continue;
+      urls.add(link);
+      const key = `${at("externalJobOfferId")}|${cells[0]}`, first = jobs.get(key);
+      const city = cells.slice(1).filter(Boolean).join(", ");
+      if (!first) jobs.set(key, { title: cells[0], company: name, url: link, location: joinLoc(city, "Poland"), description: "", posted_at: null });
+      else {
+        if (/warszawa|warsaw/i.test(city) && !/warszawa|warsaw/i.test(first.location)) first.url = link;
+        first.location = joinLoc(first.location.split(" | ").filter((x) => x !== "Poland"), city, "Poland");
+      }
+    }
+  }
+  return { jobs: [...jobs.values()], urls: [...urls], complete: urls.size >= total };
+}
+
 export const READERS = {
   greenhouse, lever, ashby, smartrecruiters, workday, recruitee, personio, workable, teamtailor,
   traffit, bamboohr, breezy, pinpoint, oracle, phenom, cornerstone, successfactors, jobvite,
+  bendingspoons, deel, avature, erecruiter,
 };

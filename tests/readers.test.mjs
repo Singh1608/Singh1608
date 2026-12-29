@@ -131,3 +131,55 @@ test("an undated EY job is dated by its number", async () => {
   const r = await READERS.successfactors({ name: "EY", host: "careers.ey.com", path: "/ey" }, http);
   assert.deepEqual(r.jobs.map((j) => j.posted_at && j.posted_at.slice(0, 10)), ["2026-10-23", null, null]);
 });
+
+test("Bending Spoons: every posting comes from the one page, with its text", async () => {
+  const list = [
+    { id: "a1", jobTitle: "Associate general manager, Warsaw", status: "active", officeLocations: [{ title: "Warsaw (Poland)" }], highLevelDescription: "<p>Lead a business.</p>", responsibilities: ["<b>Shape the strategy.</b> Own it."], requirements: [{ title: "Drive", description: "You take ownership." }] },
+    { id: "a2", jobTitle: "Old", status: "closed", officeLocations: [] },
+  ];
+  const { http } = fakeNet({ "https://opportunities.bendingspoons.com/*": { body: `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { list } } })}</script>` } });
+  const r = await READERS.bendingspoons({ name: "Bending Spoons", host: "opportunities.bendingspoons.com" }, http);
+  assert.equal(r.jobs.length, 1);
+  assert.equal(r.jobs[0].url, "https://opportunities.bendingspoons.com/positions/a1");
+  assert.match(r.jobs[0].description, /Shape the strategy[\s\S]*Drive: You take ownership/);
+  assert.ok(keep(r.jobs[0]));
+});
+
+test("Deel: titles, links and cities from the list published for automated readers", async () => {
+  const { http } = fakeNet({ "https://jobs.deel.com/klarna/llms.txt": { body: "# Klarna careers\n\n## Open jobs\n\n- [Strategy [EU] Manager](https://jobs.deel.com/klarna/job-details/x-1/overview): Warsaw, Milan · Full-time · Ops / Ops. Markdown: https://jobs.deel.com/klarna/job-details/x-1/overview.md.\n" } });
+  const r = await READERS.deel({ name: "Klarna", slug: "klarna" }, http);
+  assert.deepEqual(r.jobs.map((j) => [j.title, j.url, j.location]), [["Strategy [EU] Manager", "https://jobs.deel.com/klarna/job-details/x-1/overview", "Warsaw, Milan"]]);
+});
+
+test("Avature reads to the last page and dates the roles that fit", async () => {
+  const row = (id, title) => `<article class="article article--result"><h3><a href="https://apply.deloittece.com/en_US/careers/JobDetail/x/${id}"> ${title} </a></h3><div class="article__header__text__subtitle"> <span> Warsaw - Poland </span> <span> Hybrid </span></div></article>`;
+  const { http, calls } = fakeNet({
+    "https://apply.deloittece.com/*": (url) => {
+      const feed = url.match(/SearchJobs\/(\d+)\/feed/);
+      if (feed) return { body: `<rss><item><title>t</title><link>https://apply.deloittece.com/careers/JobDetail/x/${feed[1]}</link><pubDate>Tue, 08 Dec 2026 00:00:00 +0000</pubDate></item></rss>` };
+      const at = Number(new URL(url).searchParams.get("jobOffset"));
+      return { body: `SearchJobs ${at === 0 ? row(1, "Consultant in Finance &amp; Transformation") + row(2, "Tax Accountant") : at === 10 ? row(3, "Payroll Clerk") : ""}` };
+    },
+  });
+  const r = await READERS.avature({ name: "Deloitte", host: "apply.deloittece.com", path: "/en_US/careers", query: "a=1" }, http);
+  assert.equal(r.jobs.length, 3);
+  assert.equal(r.complete, true);
+  assert.equal(r.jobs[0].title, "Consultant in Finance & Transformation");
+  assert.equal(r.jobs[0].posted_at.slice(0, 10), "2026-12-08");
+  assert.equal(calls.filter((c) => c.url.includes("/feed/")).length, 1, "only roles that fit are looked up");
+});
+
+test("eRecruiter: a job in several cities is one role, in Warsaw", async () => {
+  const row = (o, job, title, city) => `<tr jobOfferId='1' offerId='${o}' externalJobOfferId='${job}' externalJobOfferRegionId='9${o}' comId='37' skkResult='offer' ><td class='skk_positionName'>${title}</td><td>${city}</td></tr>`;
+  const wrap = (html) => ({ body: `(${JSON.stringify({ htm: html })})` });
+  const { http } = fakeNet({
+    "https://skk.erecruiter.pl/*": (url) => (url.includes("pn=2")
+      ? wrap(row(3, 8, "Consultant &amp; PMO", "Gdańsk"))
+      : wrap(`<table class='skk_offers_tb'>${row(1, 7, "Consultant", "Kraków")}${row(2, 7, "Consultant", "Warszawa")}<tr tp='2' tr='3' pn='1' ps='2'></tr></table>`)),
+  });
+  const r = await READERS.erecruiter({ name: "KPMG", cfg: "abc" }, http);
+  assert.deepEqual(r.jobs.map((j) => [j.title, j.location]), [["Consultant", "Kraków | Warszawa | Poland"], ["Consultant & PMO", "Gdańsk | Poland"]]);
+  assert.match(r.jobs[0].url, /oid=2&/);
+  assert.equal(r.urls.length, 3);
+  assert.equal(r.complete, true);
+});

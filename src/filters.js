@@ -34,7 +34,31 @@ const ROLE_KEYWORDS = [
   "process improvement", "process excellence", "operational excellence",
   "continuous improvement", "process analyst", "business process",
   "operations analyst",
+  "bizops", "biz ops", "business ops", "chief executive's office",
+  "associate general manager", "business associate", "founder's associate", "founders associate",
 ];
+
+// Strategy and operations jobs under the many titles employers give them:
+// "Strategy & Ops Associate", "Strategy Manager", "Strategic Operations Lead",
+// "Operations Manager (Strategy)", "Office of the CEO".
+const LEVEL = "manager|associate|lead|specialist|consultant|advis[oe]r|officer|expert|generalist|partner";
+const OPS = "operations|ops";
+const ROLE_PATTERNS = [
+  new RegExp(`\\bstrategy\\b[\\s,/&+-]*(?:and\\s+)?(?:\\w+\\s+){0,2}(?:${OPS}|${LEVEL}|initiatives|projects)\\b`),
+  new RegExp(`\\b(?:${OPS})\\b[\\s,/&+-]*(?:and\\s+)?strategy\\b`),
+  new RegExp(`\\b(?:${OPS})\\s+(?:${LEVEL})\\b.*\\bstrategy\\b`),
+  new RegExp(`\\b(?:${LEVEL})\\b[\\s,(/&-]+(?:\\w+\\s+)?strategy\\b`),
+  new RegExp(`\\bstrategic\\s+(?:\\w+\\s+)?(?:${OPS}|initiatives?|projects?|programs?|programmes?|transformation|finance)\\b`),
+  /\b(?:office of the (?:ceo|coo|cfo)|(?:ceo|coo|cfo)(?:'s|’s)? office|staff to the (?:ceo|coo|cfo))\b/,
+];
+// Strategy for something else: advertising, content, sourcing, HR.
+const OTHER_STRATEGY = /\b(?:content|media|social|brand|creative|marketing|seo|sem|paid|campaign|communications?|advertising|commerce|account|accounts|sourcing|procurement|category|partnerships?|alliances?|people|talent|hr|reward|data|cloud|it|ux|design|game|gaming|sports?|trading|investment|deployment|test|testing)\b/;
+
+// "Operations Manager" alone runs a warehouse or a call centre at most employers.
+// At a bank, a payments firm or a consultancy it is usually the job he does.
+const OPS_MANAGER = new RegExp(`\\b(?:${OPS})\\s+(?:manager|lead)\\b`);
+const OTHER_OPS = /\b(?:security|hr|people|talent|it|cloud|network|noc|soc|data|dev|ml|marketing|sales|revenue|warehouse|store|facility|facilities|field|clinical|flight|ground|customer|support|call cent(?:re|er)|contact cent(?:re|er)|accounting|payroll|legal|service desk|graduate|studio|event|events)\b/;
+export const OPS_EMPLOYERS = /\b(?:bank|banking|bending spoons|revolut|wise|klarna|payhawk|n26|adyen|sumup|stripe|okx|kraken|binance|affirm|ebury|transfergo|capital\.com|capital com|payoneer|mollie|moss|paymentology|remitly|worldline|nexi|payu|blik|visa|mastercard|citi|citibank|ubs|ing|goldman sachs|hsbc|bny|euroclear|nasdaq|lseg|state street|standard chartered|xtb|capco|deloitte|pwc|ey|kpmg|accenture|bcg|bain|mckinsey|kearney|oliver wyman|simon-kucher)\b/i;
 
 // Matched on whole words, unlike ROLE_KEYWORDS above. The asymmetry is
 // deliberate and load-bearing: a missed match costs one absent role, but a
@@ -82,9 +106,12 @@ export function matchesLocation(location) {
   return LOCATION_KEYWORDS.some((k) => l.includes(k));
 }
 
-export function matchesRole(title) {
+// `company` may be anything that names the employer: a job board's link does too.
+export function matchesRole(title, company = "") {
   const t = (title || "").toLowerCase();
-  return ROLE_KEYWORDS.some((k) => t.includes(k));
+  if (ROLE_KEYWORDS.some((k) => t.includes(k))) return true;
+  if (ROLE_PATTERNS.some((re) => re.test(t)) && !OTHER_STRATEGY.test(t)) return true;
+  return OPS_MANAGER.test(t) && !OTHER_OPS.test(t) && OPS_EMPLOYERS.test(company);
 }
 
 export function excludedByTitle(title) {
@@ -134,7 +161,7 @@ export function requiresOtherLanguage(text) {
 export function keep(job) {
   return (
     matchesLocation(job.location) &&
-    matchesRole(job.title) &&
+    matchesRole(job.title, job.company) &&
     !excludedByTitle(job.title) &&
     !requiresOtherLanguage(job.title)
   );
