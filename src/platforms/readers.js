@@ -466,7 +466,7 @@ async function avature({ name, host, path, query }, http) {
   for (let page = 0; page < 60; page++) {
     const url = `${base}/?${query}&jobRecordsPerPage=10&jobOffset=${page * 10}`;
     const html = await http.text(url);
-    const rows = html.split(/<article class="article article--result/).slice(1);
+    const rows = html.split(/<article class="article article--result/).slice(1).filter((r) => r.includes("/JobDetail/"));
     if (!page) expect(rows.length || /SearchJobs/.test(html), url, "not a search results page");
     const before = seen.size;
     for (const row of rows) {
@@ -475,7 +475,7 @@ async function avature({ name, host, path, query }, http) {
       const sub = row.match(/__subtitle[^>]*>\s*<span[^>]*>([\s\S]*?)<\/span>/);
       seen.set(a[2], { title: oneLine(a[3]), company: name, url: a[1], location: oneLine(sub?.[1]), description: "", posted_at: null });
     }
-    if (!rows.length) { complete = true; break; }
+    if (rows.length < 10) { complete = true; break; }
     if (seen.size === before) break;
   }
   await Promise.all([...seen].map(async ([id, job]) => {

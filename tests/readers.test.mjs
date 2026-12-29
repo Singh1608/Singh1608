@@ -158,12 +158,13 @@ test("Avature reads to the last page and dates the roles that fit", async () => 
       const feed = url.match(/SearchJobs\/(\d+)\/feed/);
       if (feed) return { body: `<rss><item><title>t</title><link>https://apply.deloittece.com/careers/JobDetail/x/${feed[1]}</link><pubDate>Tue, 08 Dec 2026 00:00:00 +0000</pubDate></item></rss>` };
       const at = Number(new URL(url).searchParams.get("jobOffset"));
-      return { body: `SearchJobs ${at === 0 ? row(1, "Consultant in Finance &amp; Transformation") + row(2, "Tax Accountant") : at === 10 ? row(3, "Payroll Clerk") : ""}` };
+      const none = `<article class="article article--result"> No jobs </article>`;
+      return { body: `SearchJobs ${at === 0 ? row(1, "Consultant in Finance &amp; Transformation") + Array.from({ length: 9 }, (_, i) => row(20 + i, "Tax Accountant")).join("") : none}` };
     },
   });
   const r = await READERS.avature({ name: "Deloitte", host: "apply.deloittece.com", path: "/en_US/careers", query: "a=1" }, http);
-  assert.equal(r.jobs.length, 3);
-  assert.equal(r.complete, true);
+  assert.equal(r.jobs.length, 10);
+  assert.equal(r.complete, true, "the empty last page is not a page of jobs");
   assert.equal(r.jobs[0].title, "Consultant in Finance & Transformation");
   assert.equal(r.jobs[0].posted_at.slice(0, 10), "2026-12-08");
   assert.equal(calls.filter((c) => c.url.includes("/feed/")).length, 1, "only roles that fit are looked up");

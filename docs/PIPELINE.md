@@ -56,6 +56,28 @@ He would be relocating, so this decides whether applying is worth it.
 applicant must be today, and excludes nothing. The rules were written from about
 1,700 real postings; every sentence in `tests/eligibility.test.mjs` is a real one.
 
+## Which titles are kept
+
+`src/filters.js`. Consulting, transformation, project and business analysis roles,
+and strategy and operations roles however they are worded ("Strategy & Ops
+Associate", "Strategic Initiatives Manager", "Office of the CEO"). A plain
+"Operations Manager" is kept only at the banks, payments firms and consultancies
+in `OPS_EMPLOYERS`; elsewhere it usually runs a warehouse or a call centre.
+
+## Employers with their own kind of site
+
+| Employer | Read from |
+|---|---|
+| Bending Spoons | Its own careers page, which carries every posting. No dates |
+| Klarna | Deel's job list for automated readers |
+| Deloitte | Its Avature site; dates from the site's feed |
+| KPMG, BLIK, UNIQA | eRecruiter, the list they embed in their own page. No dates |
+
+Without a date, the sixty days run from the day the role was first found.
+
+Not read: Revolut. Its careers site answers with a bot check, and it advertises on
+none of the job boards below.
+
 ## Job boards
 
 | Board | What is read |

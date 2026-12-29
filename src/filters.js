@@ -47,7 +47,7 @@ const ROLE_PATTERNS = [
   new RegExp(`\\bstrategy\\b[\\s,/&+-]*(?:and\\s+)?(?:\\w+\\s+){0,2}(?:${OPS}|${LEVEL}|initiatives|projects)\\b`),
   new RegExp(`\\b(?:${OPS})\\b[\\s,/&+-]*(?:and\\s+)?strategy\\b`),
   new RegExp(`\\b(?:${OPS})\\s+(?:${LEVEL})\\b.*\\bstrategy\\b`),
-  new RegExp(`\\b(?:${LEVEL})\\b[\\s,(/&-]+(?:\\w+\\s+)?strategy\\b`),
+  new RegExp(`\\b(?:${LEVEL})\\b[\\s,(/|&–-]+(?:\\w+[\\s,/|&–-]+){0,4}strategy\\b`),
   new RegExp(`\\bstrategic\\s+(?:\\w+\\s+)?(?:${OPS}|initiatives?|projects?|programs?|programmes?|transformation|finance)\\b`),
   /\b(?:office of the (?:ceo|coo|cfo)|(?:ceo|coo|cfo)(?:'s|’s)? office|staff to the (?:ceo|coo|cfo))\b/,
 ];
@@ -69,7 +69,7 @@ const EXCLUDE_TITLE_KEYWORDS = [
   "vice president", "partner", "principal", "executive", "president",
   "intern", "internship", "trainee", "apprentice", "junior",
   "graduate programme", "graduate program", "working student", "entry level",
-  "praktykant", "staz",
+  "praktykant", "praktykant_ka", "praktyki", "staz", "stazysta", "stazystka",
   "sales", "recruitment", "recruiter", "talent acquisition", "customer service",
   "account executive", "security", "cyber", "software engineer", "developer",
   "tax", "audit", "legal", "clinical", "medical", "nurse",
@@ -115,7 +115,10 @@ export function matchesRole(title, company = "") {
 }
 
 export function excludedByTitle(title) {
-  const t = (title || "").toLowerCase();
+  // Accents go first: "staż" is "staz", and \b does not see an end after "ż".
+  const t = (title || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    // "Manager/Senior Manager" is open to managers too.
+    .replace(/\bmanager\s*(?:\/|or|,)\s*senior manager\b|\bsenior manager\s*(?:\/|or|,)\s*manager\b/g, "manager");
   return EXCLUDE_TITLE_KEYWORDS.some((k) =>
     new RegExp(`\\b${escapeRegExp(k)}\\b`).test(t)
   );
