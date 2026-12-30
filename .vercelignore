@@ -1,0 +1,11 @@
+# Uploaded to Vercel: public/ (the pages), api/ and src/ (the functions).
+# The scraper runs in GitHub Actions, and tender_ai is a separate app.
+tests/
+bin/
+tools/
+docs/
+.github/
+.work/
+tender_ai/
+pipeline/
+README.md

@@ -1,9 +1,21 @@
 {
-  "redirects": [
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "framework": null,
+  "installCommand": "npm ci --omit=dev",
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "headers": [
     {
       "source": "/(.*)",
-      "destination": "https://claude.ai/artifact/ARMFpqehuWJmojGwnqMAFB",
-      "permanent": false
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
     }
-  ]
+  ],
+  "functions": {
+    "api/ingest.js": { "maxDuration": 60, "includeFiles": "src/schema.sql" },
+    "api/*.js": { "maxDuration": 30 }
+  }
 }

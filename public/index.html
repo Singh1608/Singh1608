@@ -2,77 +2,414 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Poland Role Pipeline</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
 <style>
+  /* Colour carries two meanings only: the verdict (score chip) and whether the
+     role is confirmed open (trust line). Text pairs are at least 4.5:1. */
   :root {
-    color-scheme: light;
-    --bg: #f3f6f5;
-    --surface: #ffffff;
-    --ink: #16211e;
-    --muted: #5d6b66;
-    --line: #dce3e0;
-    --accent: #1f6f5c;
-    --accent-ink: #ffffff;
+    color-scheme: light dark;
+    --bg: light-dark(#f1f6fd, #0c1424);
+    --head: light-dark(#e6effc, #0f1a2e);
+    --card: light-dark(#ffffff, #131e33);
+    --well: light-dark(#eaf1fb, #1a2842);
+    --ink: light-dark(#0e1e38, #e5edfa);
+    --muted: light-dark(#4a5f80, #9fb3d1);
+    --line: light-dark(#d4e0f0, #25365a);
+    --accent: light-dark(#1d5fcc, #78aaff);
+    --on-accent: light-dark(#ffffff, #06142b);
+    --apply: light-dark(#1746b8, #8db4ff);     --apply-bg: light-dark(#e3ebfc, #172a4f);
+    --unread: light-dark(#0b6b78, #5fd6d2);    --unread-bg: light-dark(#dbf2f3, #0d2e33);
+    --stretch: light-dark(#56657e, #aab6ca);   --stretch-bg: light-dark(#edf0f5, #1f2939);
+    --open: light-dark(#146236, #6ad8a0);
+    --unsure: light-dark(#8a5300, #f4bb55);
+    --gone: light-dark(#b3261e, #f2877e);
+    --unsure-bg: light-dark(#fdefd3, #372709);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --bg: #12171a;
-      --surface: #1a2125;
-      --ink: #e7eeeb;
-      --muted: #95a39e;
-      --line: #2b353a;
-      --accent: #5cc0a4;
-      --accent-ink: #07231d;
-    }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Public Sans", system-ui, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .wrap { max-width: 860px; margin: 0 auto; padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+
+  header { background: var(--head); border-bottom: 1px solid var(--line); padding-block: 18px 14px; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+  .sub button, .link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .notice { background: var(--unsure-bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 12px 0 0; }
+
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding-block: 10px; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 4px; }
+  .tabs button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
+  .tabs button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+  .tabs span { font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .filters input, .filters select { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 0 10px; text-overflow: ellipsis; }
+  .filters .set { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+  main { padding-block: 8px 64px; }
+  section > h2, summary.sec { font-size: 18px; font-weight: 700; margin: 24px 0 0; }
+  .hint { color: var(--muted); font-size: 14px; margin: 2px 0 10px; }
+  summary.sec { cursor: pointer; min-height: 44px; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+
+  .job { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 10px; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 0 14px; }
+  .score { align-self: start; text-align: center; border-radius: 8px; padding: 7px 2px 6px; color: var(--c); background: var(--cb); font-size: 12px; line-height: 1.15; font-weight: 600; }
+  .score b { display: block; font-size: 24px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .job.est .score { background: none; border: 1.5px dashed var(--c); }
+  .job h3 { font-size: 17px; line-height: 1.3; margin: 0; overflow-wrap: anywhere; }
+  .job h3 a { color: inherit; text-decoration: none; }
+  .job h3 a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+  .trust { font-size: 14px; margin: 6px 0 0; font-weight: 600; }
+  .trust.open { color: var(--open); } .trust.unconfirmed { color: var(--unsure); } .trust.closed { color: var(--gone); }
+  .trust span { color: var(--muted); font-weight: 400; }
+  .gap { font-size: 14px; margin: 6px 0 0; }
+  .note { font-size: 14px; margin: 8px 0 0; padding: 6px 10px; background: var(--well); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .acts button, .acts a, .btn { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .acts a, .btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .acts button[aria-pressed=true] { background: var(--well); border-color: var(--accent); color: var(--accent); }
+  .acts .more { margin-left: auto; border-color: transparent; color: var(--accent); background: none; padding-inline: 8px; }
+  .job.dismissed { opacity: .65; }
+
+  .detail { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; font-size: 15px; }
+  .detail h4 { font-size: 15px; margin: 16px 0 4px; } .detail h4:first-child { margin-top: 0; }
+  .detail p { margin: 0 0 6px; }
+  .part { display: grid; grid-template-columns: 84px minmax(0, 1fr) 48px; gap: 2px 10px; align-items: center; margin-bottom: 8px; }
+  .part i { display: block; height: 8px; border-radius: 4px; background: var(--well); overflow: hidden; }
+  .part i::before { content: ""; display: block; height: 100%; width: var(--w); background: var(--accent); }
+  .part em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+  .part small { grid-column: 2 / -1; font-size: 14px; color: var(--muted); }
+  .mine { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .mine label { font-size: 14px; font-weight: 600; }
+  .mine .wide { grid-column: 1 / -1; }
+  .mine input, .mine select, .mine textarea { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 8px 10px; font-size: 16px; font-weight: 400; }
+
+  .toast { position: fixed; inset: auto 16px max(16px, env(safe-area-inset-bottom)); margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); z-index: 9; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 6px 8px 6px 16px; display: flex; gap: 12px; align-items: center; font-size: 15px; }
+  .toast button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); max-width: min(420px, calc(100% - 32px)); padding: 20px; }
+  dialog::backdrop { background: rgb(6 20 43 / .5); }
+  dialog h2 { margin: 0 0 6px; font-size: 19px; } dialog p { margin: 0 0 12px; font-size: 15px; color: var(--muted); }
+  dialog input { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 0 10px; }
+  dialog div { display: flex; gap: 8px; margin-top: 14px; }
+  @media (max-width: 620px) {
+    .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filters input { grid-column: 1 / -1; }
+    .bar { position: static; }
+    .acts button, .acts a { padding-inline: 10px; font-size: 14px; }
+    .acts .more { padding-inline: 4px; }
   }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    line-height: 1.5;
-    padding: 24px 16px;
-  }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 28px 24px;
-    max-width: 440px;
-    width: 100%;
-  }
-  h1 { font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em; }
-  p { color: var(--muted); font-size: 14.5px; margin: 0 0 18px; }
-  a.go {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: 15px;
-    font-weight: 700;
-    text-decoration: none;
-    border-radius: 9px;
-    padding: 13px 20px;
-    min-height: 48px;
-    width: 100%;
-  }
-  .fine { font-size: 12.5px; margin: 16px 0 0; }
 </style>
 </head>
 <body>
-  <main class="card">
-    <h1>Poland Role Pipeline</h1>
-    <p>The job search moved. Roles are tracked in a live pipeline you can flag and come back to, refreshed every 12 hours.</p>
-    <a class="go" href="https://claude.ai/artifact/ARMFpqehuWJmojGwnqMAFB">Open the pipeline &rarr;</a>
-    <p class="fine">If you are not redirected automatically, use the button above. Sign in with the Claude account that owns the pipeline.</p>
-  </main>
+<header><div class="wrap">
+  <h1>Poland roles</h1>
+  <p class="sub" id="status">Loading roles…</p>
+  <p class="sub" id="sync"></p>
+  <p class="notice" id="notice" hidden></p>
+</div></header>
+<div class="bar"><div class="wrap">
+  <div class="tabs" id="tabs"></div>
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search company or title" aria-label="Search company or title">
+    <select id="type" aria-label="Type of role"></select>
+    <select id="city" aria-label="City"></select>
+    <select id="trust" aria-label="Open or not"><option value="">Any status</option><option value="open">Confirmed open</option><option value="unconfirmed">Unconfirmed</option></select>
+  </div>
+</div></div>
+<main class="wrap" id="list" aria-live="polite"></main>
+<div class="toast" id="toast" role="status" hidden></div>
+<dialog id="keybox"><form method="dialog">
+  <h2>Sync with your other devices</h2>
+  <p>Enter your edit key once on each device. Flags, applications, dates and notes then stay the same everywhere.</p>
+  <input id="key" type="password" autocomplete="off" aria-label="Edit key">
+  <div><button class="btn main" value="ok">Turn on sync</button><button class="btn" value="cancel">Not now</button></div>
+</form></dialog>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const TYPES = { strategy: "Strategy & Consulting", transformation: "Transformation & Ops", finance: "Finance & Markets", risk: "Risk & Regulatory", deals: "M&A & Deals", ba: "Business Analysis", pmo: "Project & PMO", tech: "Data, AI & Tech", other: "Other" };
+  const SECTIONS = [
+    ["apply", "Apply", "The full posting was read against your record, and it is worth an application."],
+    ["unread", "Not read yet", "Looks promising on an automatic estimate. The next head-hunt reads the full posting."],
+    ["stretch", "Stretch", "The full posting was read. Possible, with a real gap to explain."],
+    ["unconfirmed", "Not confirmed open", "The employer's site refused the nightly check, so these may be gone. Open the link before spending time on one."],
+    ["low", "Low match", "Read and marked skip, or a weak estimate."],
+    ["excluded", "Excluded", "Needs a language you do not speak, or only takes people already living in Poland."],
+    ["closed", "Closed", "No longer open."],
+  ];
+  const TABS = [["todo", "To decide"], ["flagged", "Flagged"], ["applied", "Applied"], ["dismissed", "Dismissed"], ["all", "All"]];
+  const LIVE = ["apply", "unread", "stretch"];
+  const sectionOf = (j) => (LIVE.includes(j.group) && j.state === "unconfirmed" ? "unconfirmed" : j.group);
+
+  // --- storage on this device ---------------------------------------------------
+  const K = { cache: "pipeline.tracking.v1", queue: "pipeline.queue.v1", key: "pipeline.editkey.v1", view: "pipeline.view.v1", imported: "pipeline.imported.v1", oldFlags: "pipeline.flags.v1", oldTypes: "pipeline.categories.pending.v1" };
+  const read = (k, or) => { try { return JSON.parse(localStorage.getItem(k)) ?? or; } catch { return or; } };
+  const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const link = (u) => (/^https?:\/\//i.test(u) ? esc(u) : "#");
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const date = (iso) => (iso ? new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? `${iso}T00:00` : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+  const days = (iso) => Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
+  const ago = (n) => (n <= 0 ? "today" : n === 1 ? "yesterday" : n < 60 ? `${n} days ago` : `${Math.round(n / 30)} months ago`);
+
+  let jobs = [], sample = false, saveError = "";
+  let cache = read(K.cache, {}), queue = read(K.queue, {}), key = read(K.key, "");
+  const view = { tab: "todo", q: "", type: "", city: "", trust: "", ...read(K.view, {}), q: "" };
+  const shown = new Set(), details = new Map();
+
+  // --- what he did about each role -----------------------------------------------
+  // `cache` is what the server last confirmed; `queue` is what it has not seen yet.
+  const mine = (id) => ({ status: "new", ...cache[id], ...queue[id] });
+  function change(id, fields) {
+    queue[id] = { ...queue[id], ...fields };
+    write(K.queue, queue);
+    render(); flush();
+  }
+  function setStatus(id, status) {
+    const was = mine(id), next = was.status === status ? "new" : status;
+    change(id, { status: next, applied_on: next === "applied" ? was.applied_on || today() : null });
+    const j = jobs.find((x) => x.id === id);
+    const did = { new: "Moved back to To decide", flagged: "Flagged", applied: "Marked as applied", dismissed: "Dismissed" }[next];
+    toast(`${did}: ${j.company}`, () => change(id, { status: was.status, applied_on: was.applied_on || null }));
+  }
+  let toastTimer;
+  function toast(text, undo) {
+    $("toast").innerHTML = `<span>${esc(text)}</span>${undo ? "<button>Undo</button>" : ""}`;
+    if (undo) $("toast").querySelector("button").onclick = () => { $("toast").hidden = true; undo(); };
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $("toast").hidden = true; }, 6000);
+  }
+
+  // --- sync -----------------------------------------------------------------------
+  const api = (path, opts = {}) => fetch(path, { ...opts, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" } });
+  let busy = false;
+  async function flush() {
+    if (!key || sample || busy) return syncLine();
+    const sent = Object.entries(queue).slice(0, 200).map(([id, c]) => [id, JSON.stringify(c)]);
+    if (!sent.length) return syncLine();
+    busy = true;
+    try {
+      const res = await api("/api/tracking", { method: "POST", body: JSON.stringify({ changes: sent.map(([id, c]) => ({ id, ...JSON.parse(c) })) }) });
+      if (await refused(res)) return;
+      for (const it of (await res.json()).items) cache[it.job_id] = it;
+      // An edit made while this was in flight stays queued for the next round.
+      for (const [id, c] of sent) if (JSON.stringify(queue[id]) === c) delete queue[id];
+      saveError = "";
+      write(K.cache, cache); write(K.queue, queue);
+    } catch { saveError = "could not reach the server"; } finally { busy = false; syncLine(); }
+    if (!saveError && Object.keys(queue).length) flush();
+  }
+  async function refused(res) {
+    if (res.ok) return false;
+    const { error } = await res.json().catch(() => ({}));
+    if (res.status === 401) { key = ""; write(K.key, null); saveError = "that edit key was not accepted"; } else saveError = error || `HTTP ${res.status}`;
+    return true;
+  }
+  async function pull() {
+    if (!key || sample) return syncLine();
+    try {
+      const res = await api("/api/tracking");
+      if (await refused(res)) return syncLine();
+      cache = Object.fromEntries((await res.json()).items.map((it) => [it.job_id, it]));
+      write(K.cache, cache);
+      saveError = "";
+    } catch { saveError = "could not reach the server"; return syncLine(); }
+    importOld();
+    render(); flush();
+  }
+  // The copy of the old page on GitHub kept its own flags. It now forwards here
+  // and hands them over once, in the address.
+  function takeForwarded() {
+    if (!location.hash.startsWith("#flags=")) return;
+    let sent = null;
+    try { sent = JSON.parse(decodeURIComponent(location.hash.slice(7))); } catch { /* not ours */ }
+    history.replaceState(null, "", location.pathname);
+    if (!sent || typeof sent !== "object" || Array.isArray(sent)) return;
+    write(K.oldFlags, { ...(read(K.imported, false) ? {} : read(K.oldFlags, {})), ...sent });
+    write(K.imported, null);
+  }
+  // Flags set on the old page lived only on this device. They are taken over
+  // once, and never replace something already recorded.
+  function importOld() {
+    if (read(K.imported, false)) return;
+    const flags = read(K.oldFlags, {}), types = read(K.oldTypes, {});
+    for (const [id, status] of Object.entries(flags)) {
+      if (["flagged", "applied", "dismissed"].includes(status) && mine(id).status === "new") queue[id] = { ...queue[id], status, applied_on: null };
+    }
+    for (const [id, t] of Object.entries(types)) if (TYPES[t] && !mine(id).category) queue[id] = { ...queue[id], category: t };
+    write(K.queue, queue); write(K.imported, true);
+  }
+  function syncLine() {
+    const n = Object.keys(queue).length, el = $("sync");
+    if (sample) el.textContent = "Preview: flags and notes you add here stay on this device.";
+    else if (key && !saveError) el.innerHTML = `${n ? `Saving ${n} change${n > 1 ? "s" : ""}…` : "Synced across your devices"} · <button data-act="signout">Turn off here</button>`;
+    else if (key) el.innerHTML = `Not synced: ${esc(saveError)}. ${n ? `${n} change${n > 1 ? "s are" : " is"} kept on this device.` : ""} <button data-act="retry">Try again</button>`;
+    else el.innerHTML = `${saveError ? `${esc(saveError[0].toUpperCase() + saveError.slice(1))}. ` : "Your flags and notes are saved on this device only. "}<button data-act="signin">Turn on sync</button>`;
+  }
+
+  // --- cards ---------------------------------------------------------------------
+  function trustLine(j) {
+    if (j.state === "closed" || j.group === "closed") return `<p class="trust closed">Closed${j.closed_at ? ` ${date(j.closed_at)}` : ""}${j.state_reason ? ` <span>${esc(j.state_reason)}</span>` : ""}</p>`;
+    if (j.state === "open") return `<p class="trust open">Confirmed open ${j.confirmed_at ? ago(days(j.confirmed_at)) : ""}</p>`;
+    return `<p class="trust unconfirmed">Not confirmed open${j.confirmed_at ? ` since ${date(j.confirmed_at)}` : ""} <span>${esc(j.state_reason || "")}</span></p>`;
+  }
+  function card(j) {
+    const m = mine(j.id), tone = LIVE.includes(j.group) ? j.group : "stretch", est = j.score_kind !== "read";
+    const press = (s, label) => `<button data-act="${s}" aria-pressed="${m.status === s}">${label}</button>`;
+    const age = j.age_days == null ? `Found ${date(j.first_seen)}` : `Posted ${ago(j.age_days)}`;
+    const tail = [j.similar ? `${j.similar + 1} listings with this title` : "", j.held_back ? `Held back: ${j.held_back}` : ""].filter(Boolean).join(" · ");
+    return `<article class="job ${est ? "est" : ""} ${esc(m.status)}" data-id="${esc(j.id)}" style="--c:var(--${tone});--cb:var(--${tone}-bg)">
+      <div class="score"><b>${Number(j.score)}</b>${est ? "estimate" : "read"}</div>
+      <div>
+        <h3><a href="${link(j.url)}" target="_blank" rel="noopener">${esc(j.title)}</a></h3>
+        <p class="meta">${esc(j.company)} · ${esc(j.place)} · ${age}${j.via ? ` · via ${esc(j.via)}` : ""}</p>
+        ${trustLine(j)}
+        ${j.excluded ? `<p class="gap"><b>Excluded:</b> ${esc(j.excluded)}</p>` : j.gap ? `<p class="gap"><b>Main gap:</b> ${esc(j.gap)}</p>` : ""}
+        ${j.permit ? `<p class="gap"><b>Who can apply:</b> ${esc(j.permit)}</p>` : ""}
+        ${j.contract === "freelance" && !j.excluded ? `<p class="gap"><b>Contract:</b> freelance (B2B), so no employer to sponsor a visa</p>` : ""}
+        ${j.asks_location && !j.excluded ? `<p class="gap"><b>The form asks:</b> ${esc(j.asks_location)}</p>` : ""}
+        ${j.welcome && !j.permit ? `<p class="gap"><b>Relocation:</b> ${esc(j.welcome)}</p>` : ""}
+        ${j.stale_score ? '<p class="gap">The posting changed after it was read. It will be read again.</p>' : ""}
+        ${m.status === "applied" && m.applied_on ? `<p class="gap"><b>Applied</b> ${date(m.applied_on)}</p>` : ""}
+        ${m.note ? `<p class="note">${esc(m.note)}</p>` : ""}
+        ${tail ? `<p class="meta">${esc(tail)}</p>` : ""}
+      </div>
+      <div class="acts"><a href="${link(j.apply_url || j.url)}" target="_blank" rel="noopener">${j.apply_url ? "Apply at employer" : "Open posting"}</a>${press("flagged", "Flag")}${press("applied", "Applied")}${press("dismissed", "Dismiss")}<button class="more" data-act="more" aria-expanded="${shown.has(j.id)}">${shown.has(j.id) ? "Less" : "Details"}</button></div>
+      ${shown.has(j.id) ? `<div class="detail">${detail(j)}</div>` : ""}
+    </article>`;
+  }
+  const PARTS = [["skills", "Skills"], ["seniority", "Seniority"], ["domain", "Domain"], ["practical", "Practical"]];
+  function detail(j) {
+    const m = mine(j.id), d = details.get(j.id);
+    const own = `<h4>Your record</h4><div class="mine">
+      <label class="wide">Note<textarea rows="3" maxlength="4000" data-field="note" id="note-${esc(j.id)}">${esc(m.note || "")}</textarea></label>
+      <label>Applied on<input type="date" data-field="applied_on" id="on-${esc(j.id)}" value="${esc(m.applied_on || "")}"></label>
+      <label>Type of role<select data-field="category" id="cat-${esc(j.id)}"><option value="">Automatic (${esc(TYPES[j.category])})</option>${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${m.category === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label></div>`;
+    if (!d) return `<p>Loading the score breakdown…</p>${own}`;
+    if (d.error) return `<p>The score breakdown could not be loaded. <button class="link" data-act="reload">Try again</button></p>${own}`;
+    const r = d.reading, parts = (r && Object.keys(r.parts || {}).length ? r.parts : d.estimate.parts) || {};
+    const ats = d.ats || {};
+    const why = (p) => p.note || (p.matched ? `Matches: ${p.matched.join(", ") || "none"}${p.missing?.length ? `. Missing: ${p.missing.join(", ")}` : ""}` : "");
+    return `${r ? `<h4>${esc(r.verdict)}, read ${date(r.scored_at)}</h4><p>${esc(r.summary || "")}</p>` : `<h4>Automatic estimate</h4><p>${d.estimate.basis === "posting" ? "Worked out from keywords in the posting." : "Worked out from the title alone, because the posting has not been read."} It is often a few points too high.</p>`}
+      ${PARTS.filter(([k]) => parts[k]).map(([k, l]) => `<div class="part"><span>${l}</span><i style="--w:${(100 * Number(parts[k].score)) / Number(parts[k].max)}%"></i><em>${Number(parts[k].score)}/${Number(parts[k].max)}</em><small>${esc(why(parts[k]))}</small></div>`).join("")}
+      ${ats.total ? `<h4>Resume keywords</h4><p>Your resume already has ${ats.on_resume.length} of the posting's ${ats.total} keywords.</p>
+        ${ats.can_add.length ? `<p><b>You can add, from your record:</b> ${esc(ats.can_add.join(", "))}</p>` : ""}${ats.missing.length ? `<p><b>Not in your record:</b> ${esc(ats.missing.join(", "))}</p>` : ""}` : ""}
+      ${own}`;
+  }
+  async function loadDetail(id) {
+    try {
+      const res = await fetch(`/api/jobs?id=${encodeURIComponent(id)}`);
+      if (!res.ok) throw 0;
+      details.set(id, await res.json());
+    } catch { details.set(id, { error: true }); }
+    const el = document.querySelector(`[data-id="${CSS.escape(id)}"] .detail`), j = jobs.find((x) => x.id === id);
+    // Someone may already be typing a note, so only refresh when they are not.
+    if (el && j && !el.contains(document.activeElement)) el.innerHTML = detail(j);
+  }
+
+  // --- list ------------------------------------------------------------------------
+  const typeOf = (j) => mine(j.id).category || j.category;
+  const cityOf = (j) => j.place.split(" · ")[0].replace(/ \+\d+$/, "").split(", ");
+  function inTab(j, tab) {
+    const s = mine(j.id).status;
+    // Over 60 days old: shown only under a tab he put it in himself.
+    if (tab === "all") return j.group !== "old";
+    if (tab !== "todo") return s === tab;
+    return s === "new" && LIVE.includes(j.group) && !j.held_back;
+  }
+  const matches = (j) =>
+    (!view.type || typeOf(j) === view.type) && (!view.city || cityOf(j).includes(view.city)) &&
+    (!view.trust || (j.state === view.trust && j.group !== "closed")) &&
+    (!view.q || `${j.company} ${j.title}`.toLowerCase().includes(view.q.toLowerCase()));
+
+  const openSecs = new Set();
+  function render() {
+    const hit = jobs.filter(matches);
+    $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${view.tab === k}">${l}<span>${hit.filter((j) => inTab(j, k)).length}</span></button>`).join("");
+    const list = hit.filter((j) => inTab(j, view.tab));
+    const el = document.activeElement?.dataset?.field ? document.activeElement : null;
+    const held = el && { id: el.id, value: el.value, at: el.selectionStart };
+    $("list").innerHTML = !jobs.length ? "" : !list.length ? `<p class="empty">${view.q || view.type || view.city || view.trust ? 'No role matches these filters. <button class="link" data-act="clear">Clear filters</button>' : { todo: "Nothing left to decide. New roles arrive overnight.", flagged: "Nothing flagged yet.", applied: "No applications recorded yet.", dismissed: "Nothing dismissed.", all: "" }[view.tab]}</p>`
+      : ["todo", "all"].includes(view.tab) ? SECTIONS.map(([k, title, hint]) => {
+        const rows = list.filter((j) => sectionOf(j) === k);
+        if (!rows.length) return "";
+        const body = () => `<p class="hint">${hint}</p>${rows.map(card).join("")}`;
+        if (LIVE.includes(k)) return `<section><h2>${title} (${rows.length})</h2>${body()}</section>`;
+        const open = openSecs.has(k) || !!view.q || view.trust === k;
+        return `<details data-sec="${k}" ${open ? "open" : ""}><summary class="sec">${title} (${rows.length})</summary>${open ? body() : ""}</details>`;
+      }).join("") : `<div style="height:12px"></div>${list.map(card).join("")}`;
+    for (const id of ["q", "type", "city", "trust"]) $(id).classList.toggle("set", !!view[id]);
+    if (held && $(held.id)) { const f = $(held.id); f.value = held.value; f.focus(); try { f.setSelectionRange(held.at, held.at); } catch { /* not a text field */ } }
+    write(K.view, { tab: view.tab, type: view.type, city: view.city, trust: view.trust });
+  }
+  function fillFilters() {
+    $("type").innerHTML = `<option value="">All types</option>${Object.entries(TYPES).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}`;
+    const n = {};
+    for (const j of jobs) if (j.group !== "old") for (const c of cityOf(j)) n[c] = (n[c] || 0) + 1;
+    $("city").innerHTML = `<option value="">All cities</option>${Object.keys(n).sort((a, b) => n[b] - n[a]).map((c) => `<option>${esc(c)}</option>`).join("")}`;
+    for (const id of ["type", "city", "trust"]) { $(id).value = view[id]; if ($(id).value !== view[id]) { view[id] = ""; $(id).value = ""; } }
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button, summary");
+    if (!b) return;
+    if (b.dataset.tab) { view.tab = b.dataset.tab; render(); return; }
+    if (b.matches("summary.sec")) {
+      e.preventDefault();
+      const k = b.parentElement.dataset.sec;
+      openSecs.has(k) ? openSecs.delete(k) : openSecs.add(k);
+      return render();
+    }
+    const act = b.dataset.act, id = b.closest(".job")?.dataset.id;
+    if (act === "signin") $("keybox").showModal();
+    else if (act === "signout") { key = ""; saveError = ""; write(K.key, null); syncLine(); }
+    else if (act === "retry") pull();
+    else if (act === "clear") { Object.assign(view, { q: "", type: "", city: "", trust: "" }); $("q").value = ""; fillFilters(); render(); }
+    else if (act === "more") { shown.has(id) ? shown.delete(id) : shown.add(id); render(); if (shown.has(id) && !details.get(id)?.id) loadDetail(id); document.querySelector(`[data-id="${CSS.escape(id)}"] .more`)?.focus(); }
+    else if (act === "reload") { details.delete(id); render(); loadDetail(id); }
+    else if (["flagged", "applied", "dismissed"].includes(act)) setStatus(id, act);
+  });
+  document.addEventListener("change", (e) => {
+    const f = e.target.dataset.field;
+    if (f) return change(e.target.closest(".job").dataset.id, { [f]: e.target.value.trim() || null });
+    if (["type", "city", "trust"].includes(e.target.id)) { view[e.target.id] = e.target.value; render(); }
+  });
+  $("q").addEventListener("input", (e) => { view.q = e.target.value.trim(); render(); });
+  $("keybox").addEventListener("close", () => {
+    const v = $("key").value.trim();
+    $("key").value = "";
+    if ($("keybox").returnValue === "ok" && v) { key = v; saveError = ""; write(K.key, key); pull(); }
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+  addEventListener("online", pull);
+
+  async function load() {
+    takeForwarded();
+    try {
+      const res = await fetch("/api/jobs"), d = await res.json();
+      if (!res.ok) throw new Error(d.error);
+      ({ jobs, sample } = d);
+      const open = jobs.filter((j) => LIVE.includes(j.group) && !j.held_back), sure = open.filter((j) => j.state === "open").length;
+      const old = d.updated_at ? (Date.now() - Date.parse(d.updated_at)) / 36e5 : null;
+      $("status").textContent = `${sure} open roles worth a look${open.length > sure ? `, and ${open.length - sure} not confirmed` : ""}. ${d.updated_at ? `Last checked ${date(d.updated_at)}, ${new Date(d.updated_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.` : ""}`;
+      $("notice").hidden = !(sample || old > 30);
+      $("notice").textContent = sample ? "This is a preview using the current site's data. The old build never recorded whether a role was really confirmed open, so every role shows as not confirmed until the new nightly run starts."
+        : `The nightly check has not finished for ${Math.round(old)} hours, so some of these roles may have closed.`;
+      if (!sample && !key) importOld();
+      fillFilters(); render(); pull();
+    } catch (err) {
+      $("status").textContent = `The roles could not be loaded: ${err.message || "no connection"}.`;
+      $("list").innerHTML = '<p class="empty"><button class="btn" onclick="location.reload()">Try again</button></p>';
+    }
+  }
+  load();
+}
+</script>
 </body>
 </html>

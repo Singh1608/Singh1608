@@ -11,4 +11,8 @@ design and business transformation.
 Master in Management, IESE Business School · BBA (Information Technology),
 Symbiosis International University
 
-📍 Dubai, UAE
+---
+
+This repository also holds the role pipeline: a nightly scraper, a small
+database and a page that rank strategy and transformation roles in Poland. How
+it works and how to run it: [docs/PIPELINE.md](docs/PIPELINE.md).
